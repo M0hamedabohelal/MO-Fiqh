@@ -6,7 +6,7 @@ const authState: { user: { uid: string } | null; authLoading: boolean } = { user
 vi.mock('../Components/Auth/AuthContext', () => ({ useAuth: () => authState }));
 
 import { useStopMarks } from './useStopMarks';
-import { stopMarkBookKey } from '../features/stopMarks/model';
+import { stopMarkBookKey } from '../features/stopMarks';
 import type { Lesson } from '../types';
 
 const lesson = (id: number, bookName = 'كتاب الطهارة'): Lesson =>

@@ -4,24 +4,26 @@ import { isFirebaseConfigured } from '../firebase/config';
 import { logError } from '../utils/logError';
 import { safeGet, safeSet, safeParse } from '../utils/safeStorage';
 import {
-  cloudEnabled,
+  emptyLibrary,
   libraryDocPath,
   librarySignature,
   mergeLibraries,
+  isSyncDisabled,
+  type SyncableLibrary,
+} from '../features/library';
+import {
+  cloudEnabled,
   KEYS,
   byId,
   pruneTombstones,
-  emptyLibrary,
-  isSyncDisabled,
   setSyncDisabled,
   subscribeSyncDisabled,
   consumeLibraryResync,
   stampsStorageKey,
 } from '../utils/librarySync';
 import { registerBackgroundSync, onConnectivityRestored } from '../utils/backgroundSync';
-import type { SyncableLibrary } from '../utils/librarySync';
 import type { HighlightItem } from '../types';
-import type { StopMarkMap } from '../features/stopMarks/model';
+import type { StopMarkMap } from '../features/stopMarks';
 
 // ─── مزامنة مكتبة المستخدم مع السحابة (حيّة بين الأجهزة) ───
 //

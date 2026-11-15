@@ -8,8 +8,8 @@ import {
   createRestoredStopMarks,
   normalizeStopMarkMap,
   mergeStopMarkMaps,
-} from '../features/stopMarks/model';
-import type { StopMarkMap } from '../features/stopMarks/model';
+} from '../features/stopMarks';
+import type { StopMarkMap } from '../features/stopMarks';
 
 // علامات الوقوف — تُحفظ محليًا للضيف، وتُزامَن سحابيًا بين الأجهزة عند تسجيل الدخول
 // سجل واحد لكل كتاب يُحفظ في localStorage، معزول لكل حساب ولكل ضيف.

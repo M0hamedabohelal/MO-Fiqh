@@ -86,7 +86,7 @@ export const formatBrackets = (
     }
 
     // 2ج. الماركر الفسفوري
-    if (part.startsWith('*') && part.endsWith('*')) {
+    if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
       return <mark key={index} className="highlighter-marker">{part.slice(1, -1)}</mark>;
     }
 

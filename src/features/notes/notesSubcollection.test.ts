@@ -6,8 +6,8 @@ import {
   deleteNoteFromSubcollection,
   fetchNotesFromSubcollection,
   migrateLegacyNotesToSubcollection,
-} from './notesSubcollection';
-import type { NoteDoc } from './notesSubcollection';
+} from './index';
+import type { NoteDoc } from './index';
 
 const mockDoc = vi.fn((_db, path) => ({ path }));
 const mockSetDoc = vi.fn<(_ref: unknown, _payload: NoteDoc) => Promise<void>>(async () => {});

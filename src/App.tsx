@@ -35,8 +35,8 @@ import { createUniqueId } from './utils/uniqueId';
 import { useVisitTracking }    from './hooks/useVisitTracking';
 import { useSplash }           from './hooks/useSplash';
 import type { Lesson, ChapterGroup, HighlightItem } from './types';
-import { getLatestStopMark } from './features/stopMarks/model';
-import type { StopMarkMap } from './features/stopMarks/model';
+import { getLatestStopMark } from './features/stopMarks';
+import type { StopMarkMap } from './features/stopMarks';
 
 function App() {
   // ─── Auth ───

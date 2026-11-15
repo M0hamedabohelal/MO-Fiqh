@@ -11,6 +11,11 @@ vi.mock('../Layout/AppContext', () => ({
     currentView: 'books',
     currentLesson: null,
   }),
+  useNavigation: () => ({
+    openLessonById: vi.fn(),
+    currentView: 'books',
+    currentLesson: null,
+  }),
 }));
 
 describe('MiniAudioPlayer Component', () => {

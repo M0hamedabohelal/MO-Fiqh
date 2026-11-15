@@ -3,6 +3,7 @@ import { useAuth } from '../Components/Auth/AuthContext';
 import { safeGet, safeSet, safeRemove } from '../utils/safeStorage';
 import { stampImportedItems } from '../utils/librarySync';
 import { requireLogin } from '../utils/guestPrompt';
+import { saveNoteToSubcollection } from '../features/notes';
 import type { HighlightItem } from '../types';
 
 // مكتبة المستخدم — محلية فقط (بدون أي مزامنة سحابية).
@@ -101,6 +102,7 @@ function unionLibrary(a: LibrarySnapshot, b: LibrarySnapshot): LibrarySnapshot {
 
 export function useUserLibrary() {
   const { user, authLoading } = useAuth();
+  const uid = user?.uid;
 
   const [snapshot, setSnapshot] = useState<LibrarySnapshot>(emptySnapshot);
   const [loadedUid, setLoadedUid] = useState<string | null | undefined>(undefined);
@@ -266,7 +268,10 @@ export function useUserLibrary() {
       else delete notes[id];
       return { ...current, notes };
     });
-  }, [update, nudgeLogin]);
+    if (uid) {
+      void saveNoteToSubcollection(uid, id, sanitizedText);
+    }
+  }, [update, nudgeLogin, uid]);
 
   // استعادة من ملف نسخة احتياطية — دمج محلي فقط
   const restoreLibrary = useCallback((data: {

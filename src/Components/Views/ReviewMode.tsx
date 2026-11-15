@@ -3,7 +3,7 @@
 import { useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { FiCheck, FiRefreshCw, FiBookOpen, FiArrowRight, FiAward, FiEye } from 'react-icons/fi';
-import { useApp } from '../Layout/AppContext';
+import { useData, useLibrary } from '../Layout/AppContext';
 import { useReviewMode } from '../../hooks/useReviewMode';
 import EmptyState from '../UI/EmptyState';
 
@@ -12,7 +12,8 @@ interface ReviewModeProps {
 }
 
 const ReviewMode = ({ onClose }: ReviewModeProps) => {
-  const { lessons, readLessons, highlights } = useApp();
+  const { lessons } = useData();
+  const { readLessons, highlights } = useLibrary();
   const {
     totalCount,
     currentIndex,

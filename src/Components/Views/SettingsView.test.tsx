@@ -30,15 +30,20 @@ const defaultAppVersion: AppVersionState = {
 let mockUser: { uid: string; email: string; displayName?: string } | null = null;
 let mockAppVersion = { ...defaultAppVersion };
 
-vi.mock('../Layout/AppContext', () => ({
-  useApp: () => ({
+vi.mock('../Layout/AppContext', () => {
+  const getMockData = () => ({
     user: mockUser,
     setCurrentView: mockSetCurrentView,
     reloadFromCloud: mockReloadFromCloud,
     lessonsCount: 85,
     appVersion: mockAppVersion,
-  }),
-}));
+    onOpenLogin: vi.fn(),
+  });
+  return {
+    useApp: getMockData,
+    useData: getMockData,
+  };
+});
 
 vi.mock('../../firebase/config', () => ({
   isFirebaseConfigured: true,

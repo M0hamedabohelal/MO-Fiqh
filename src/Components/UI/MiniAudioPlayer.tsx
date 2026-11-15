@@ -3,7 +3,7 @@ import { useSyncExternalStore, memo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { FiPlay, FiPause, FiX, FiExternalLink, FiHeadphones } from 'react-icons/fi';
 import { audioPlayerStore, formatAudioTime, type AudioPlayerState } from '../../utils/audioPlayerStore';
-import { useApp } from '../Layout/AppContext';
+import { useNavigation } from '../Layout/AppContext';
 import { triggerHaptic } from '../../utils/haptics';
 
 const INITIAL_STATE: AudioPlayerState = {
@@ -17,7 +17,7 @@ const INITIAL_STATE: AudioPlayerState = {
 const RATES = [1, 1.25, 1.5, 2];
 
 const MiniAudioPlayer = memo(() => {
-  const { openLessonById, currentView, currentLesson } = useApp();
+  const { openLessonById, currentView, currentLesson } = useNavigation();
 
   const state = useSyncExternalStore(
     audioPlayerStore.subscribe,

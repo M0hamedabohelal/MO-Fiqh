@@ -1,8 +1,8 @@
 import { FiUser, FiArrowUpCircle } from 'react-icons/fi';
-import { useApp } from '../Layout/AppContext';
+import { useData } from '../Layout/AppContext';
 
 const GuestAccountCard = () => {
-  const { user, onOpenLogin } = useApp();
+  const { user, onOpenLogin } = useData();
 
   if (user) return null;
 

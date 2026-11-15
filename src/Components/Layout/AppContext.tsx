@@ -8,7 +8,7 @@ import type {
   GlossaryMap,
   HighlightItem,
 } from '../../types';
-import type { StopMarkMap } from '../../features/stopMarks/model';
+import type { StopMarkMap } from '../../features/stopMarks';
 import type { ContentSource } from '../../utils/contentSource';
 import type { AppVersionState } from '../../hooks/useAppVersion';
 

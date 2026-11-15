@@ -21,14 +21,14 @@ import ShareButton from '../UI/ShareButton';
 import BismillahHeader from '../UI/BismillahHeader';
 import ArabesqueDivider from '../UI/ArabesqueDivider';
 import ReadingProgressBar from '../UI/ReadingProgressBar';
-import { useApp } from '../Layout/AppContext';
+import { useApp, useUIPreferences } from '../Layout/AppContext';
 import type { Lesson } from '../../types';
-import { getStopMarkForBook } from '../../features/stopMarks/model';
+import { getStopMarkForBook } from '../../features/stopMarks';
 import { TextSelectionBubble, type SelectionPopupState } from './Reading/TextSelectionBubble';
 import { ReadingHeaderBar } from './Reading/ReadingHeaderBar';
 import { ReadingTopNav } from './Reading/ReadingTopNav';
 import { ReadingBottomNav } from './Reading/ReadingBottomNav';
-import { useReadingSwipe } from './Reading/useReadingSwipe';
+import { useReadingSwipe } from '../../features/reading';
 import { normalizeWithIndex } from '../../utils/glossaryUtil';
 
 // تقسيم المكوّنات الإضافية والتحميل المؤجل لتخفيف حزمة شاشة القراءة الأساسية
@@ -69,9 +69,8 @@ const ReadingView = () => {
     goBackToList: onBackToIndex,
     openLessonById,
     createHighlightFromSelection: onCreateHighlight,
-    fontSize,
-    setFontSize,
   } = useApp();
+  const { fontSize, setFontSize } = useUIPreferences();
   const lesson = currentLesson;
   const lessonId = lesson ? String(lesson.id) : '';
   const noteValue = lesson ? (notes[lessonId] || '') : '';
