@@ -47,6 +47,45 @@ VITE_ENABLE_APPCHECK=true                 # لا تضبطه قبل تسجيل ا
 VITE_FIREBASE_APPCHECK_DEBUG_TOKEN=...    # للتطوير على localhost عند تفعيل الإنفاذ
 ```
 
+### خطوات تفعيل App Check بالترتيب الدقيق (يقودها المستخدم من الكونسول)
+
+الكود جاهز بالكامل (مزوّد `ReCaptchaV3Provider`، بوابة مزدوجة تحتاج المفتاح **و** العلم
+`VITE_ENABLE_APPCHECK=true` معًا). المتبقّي خطوات على المستخدم في الكونسول — بالترتيب، ولا
+تُنفَّذ خطوة قبل التي قبلها:
+
+1. **تسجيل تطبيق الويب:** Firebase Console ←‏ App Check ←‏ Apps ←‏ اختر تطبيق الويب ←‏ Register،
+   واختر مزود التحقق **reCAPTCHA v3** (نفس المزوّد المستخدم في الكود:
+   `ReCaptchaV3Provider` في `src/firebase/config.ts`).
+2. **استخراج المفتاح:** انسخ **site key** من reCAPTCHA وضعه في متغيّر البيئة
+   `VITE_FIREBASE_APPCHECK_KEY` في `.env.local` (اسم المتغيّر فقط — لا تُلصق القيمة هنا أو في git).
+3. **تفعيل العلم:** اضبط `VITE_ENABLE_APPCHECK=true` ثم أعد بناء الإنتاج
+   (`npm run build:live`). بدونه لن يُهيّأ App Check ولو وُجد المفتاح.
+4. **مراقبة المقاييس:** راقب لوحة App Check ←‏ APIs حتى تصبح الطلبات **Verified** بنسبة عالية.
+   إن ظهرت *Unverified* كثيرة فأوقف العلم وافحص، لا تنتقل للإنفاذ.
+5. **الإنفاذ (خطوة أخيرة — غير مطبَّقة الآن):** بعد استقرار المقاييس، فعّل الإنفاذ من
+   Console ←‏ App Check ←‏ Firestore (الطريقة الموصى بها). البديل عبر القواعد، **لا يُطبَّق في
+   هذه المرحلة**، مقتطف توضيحي فقط:
+
+   ```
+   rules_version = '2';
+   service cloud.firestore {
+     match /databases/{database}/documents {
+       function hasAppCheck() {
+         return request.auth != null
+           && request.auth.token.firebase.appCheck != null;
+       }
+       match /lessons/{docId} {
+         allow read: if true;                       // القراءة تبقى عامة
+         allow create, update, delete: if isAdmin() && hasAppCheck();
+       }
+     }
+   }
+   ```
+
+   > ⚠️ **ممنوع تفعيل الإنفاذ الآن:** يحتاج أولًا تسجيل التطبيق وضبط المفتاح ومراقبة المقاييس —
+   > وكلها خطوات على المستخدم. التفعيل المبكر يرفض كل كتابات العملاء (وسكربت SEO) بلا توكن
+   > صالح. كذلك `request.auth.token.firebase.appCheck` يظهر فقط عند إرسال توكن App Check فعلي.
+
 اختياري — رفع مرفقات لوحة الإدارة عبر Cloudinary (بديلان افتراضيان مبنيان في الكود):
 
 ```
@@ -140,11 +179,14 @@ npm run deploy:all       # الاثنان معًا
 
 - **ترويسات أمان** في `firebase.json` (تعمل على كل المسارات): `nosniff` · `Referrer-Policy` ·
 > `X-Frame-Options: DENY` · `Permissions-Policy` (تعطيل الكاميرا/الميكروفون/الموقع…) ·
-> `Cross-Origin-Opener-Policy: same-origin-allow-popups` (يلزم لبقاء popup تسجيل Google) ·
-> و`Content-Security-Policy-Report-Only`.
-> الـ CSP مراقبة فقط حاليًا: **صفر مخالفات** على تحميل كامل (مُقاس بمستمع
-> `securitypolicyviolation`). بعد فترة مراقبة بلا مخالفات، انقلها إلى ترويسة مُنفَّذة
-> `Content-Security-Policy`.
+> و`Content-Security-Policy` **مُنفَّذة** (enforced) مع `frame-ancestors 'none'` و`object-src 'none'`.
+> الحالة الفعلية للنشر (تم التحقق من ترويسات `https://fqh.me` الحيّة): `Content-Security-Policy`
+> مُنفَّذة تمامًا كما في `firebase.json` (تطابق كامل بلا اختلاف = لا يوجد deployment drift)،
+> ولا وجود لترويسة `Content-Security-Policy-Report-Only`.
+> **الخطوة التالية (بند منفصل، لا تُنفَّذ الآن لتفادي كسر الموقع):** إزالة `'unsafe-inline'` من
+> `script-src` لصالح `'hash'`/`'nonce'` للسكربتات، ثم من `style-src`. تتطلب توليد الـ hashes
+> الفعلية لكل سكربت/نمط مضمّن والتحقق منها على نشر معاينة قبل النشر للإنتاج.
+> **ملاحظة COOP:** `Cross-Origin-Opener-Policy` مُستبعدة عمداً لضمان عمل Google Auth (انظر `SECURITY.md`).
 
 - الاستضافة: Firebase Hosting (المجلد `dist`) — راجع `firebase.json`
 - **لا يوجد rewrite شامل:** أي مسار غير موجود يُرجع 404 حقيقيًا. (الـ rewrite الشامل كان
