@@ -1,7 +1,6 @@
-import { useRef, useState, useMemo } from 'react';
+import { useRef, useState } from 'react';
 import {
   FiEdit3,
-  FiTrash2,
   FiBook,
   FiChevronLeft,
   FiPrinter,
@@ -11,22 +10,16 @@ import {
   FiCopy,
   FiRefreshCw,
   FiBookmark,
-  FiCheck,
   FiFilter,
 } from 'react-icons/fi';
 import EmptyState from '../UI/EmptyState';
-import ShareButton from '../UI/ShareButton';
 import { exportNotesPrint } from '../../utils/printExport';
-import { buildBackup, downloadBackup, parseBackupFile, backupToText } from '../../utils/libraryBackup';
 import { useApp } from '../Layout/AppContext';
 import { triggerHaptic } from '../../utils/haptics';
-
-const HIGHLIGHT_COLORS = [
-  { key: 'gold', label: 'ذهبي (مسألة هامة)', dot: '#d4af37', classSuffix: 'gold' },
-  { key: 'green', label: 'أخضر (قاعدة فقهية)', dot: '#27ae60', classSuffix: 'green' },
-  { key: 'blue', label: 'أزرق (لطيفة لغوية)', dot: '#2980b9', classSuffix: 'blue' },
-  { key: 'purple', label: 'بنفسجي (تنبيه)', dot: '#8e44ad', classSuffix: 'purple' },
-] as const;
+import { HIGHLIGHT_COLORS } from '../../features/highlights';
+import { useHighlightFilters } from './Highlights/useHighlightFilters';
+import { useLibraryActions } from './Highlights/useLibraryActions';
+import { HighlightCard } from './Highlights/HighlightCard';
 
 // شاشة الفوائد المقتبسة بنمط بطاقات الاقتباس الأندلسية الملهمة (Masonry) وتصنيف الألوان
 const HighlightsView = () => {
@@ -47,122 +40,28 @@ const HighlightsView = () => {
   const [query, setQuery] = useState('');
   const [selectedBook, setSelectedBook] = useState('all');
   const [selectedColor, setSelectedColor] = useState('all');
-  const [copiedId, setCopiedId] = useState<string | number | null>(null);
-  const [notice, setNotice] = useState('');
   const fileRef = useRef<HTMLInputElement | null>(null);
 
-  const hasAnySavedContent =
-    highlights.length > 0 || Object.values(notes).some((t) => t && String(t).trim());
+  const { q, availableBooks, colorCounts, filteredHighlights, filteredNotes, hasAnySavedContent } =
+    useHighlightFilters({ highlights, notes, lessons, query, selectedBook, selectedColor });
 
-  // قائمة الكتب المتاحة بالفوائد للتصفية
-  const availableBooks = useMemo(() => {
-    const map = new Map<string, number>();
-    highlights.forEach((h) => {
-      const source = lessons.find((l) => String(l.id) === String(h.lessonId));
-      const b = h.bookName || source?.bookName;
-      if (b) {
-        map.set(b, (map.get(b) || 0) + 1);
-      }
-    });
-    return Array.from(map.entries()).map(([name, count]) => ({ name, count }));
-  }, [highlights, lessons]);
-
-  // إحصائيات الألوان
-  const colorCounts = useMemo(() => {
-    const counts: Record<string, number> = { all: highlights.length, uncolored: 0 };
-    HIGHLIGHT_COLORS.forEach((c) => {
-      counts[c.key] = 0;
-    });
-    highlights.forEach((h) => {
-      if (h.color && counts[h.color] !== undefined) {
-        counts[h.color] = (counts[h.color] || 0) + 1;
-      } else {
-        counts.uncolored = (counts.uncolored || 0) + 1;
-      }
-    });
-    return counts;
-  }, [highlights]);
-
-  const q = query.trim();
-
-  // تصفية الفوائد حسب البحث والكتاب واللون
-  const filteredHighlights = useMemo(() => {
-    return highlights.filter((h) => {
-      const lesson = lessons.find((l) => String(l.id) === String(h.lessonId));
-      const book = h.bookName || lesson?.bookName || '';
-
-      // تصفية بالكتاب
-      if (selectedBook !== 'all' && book !== selectedBook) {
-        return false;
-      }
-
-      // تصفية باللون
-      if (selectedColor !== 'all') {
-        if (selectedColor === 'uncolored' && h.color) return false;
-        if (selectedColor !== 'uncolored' && h.color !== selectedColor) return false;
-      }
-
-      // تصفية بالبحث
-      if (q) {
-        const hay = `${h.text} ${h.title || ''} ${lesson?.title || ''} ${book} ${h.chapterName || lesson?.chapterName || ''}`;
-        if (!hay.includes(q)) return false;
-      }
-
-      return true;
-    });
-  }, [highlights, lessons, selectedBook, selectedColor, q]);
-
-  const noteEntries = Object.entries(notes).filter(([, t]) => t && String(t).trim());
-  const filteredNotes = q
-    ? noteEntries.filter(([id, t]) => {
-        const lesson = lessons.find((l) => String(l.id) === String(id));
-        return `${t} ${lesson?.title || ''} ${lesson?.bookName || ''}`.includes(q);
-      })
-    : noteEntries;
-
-  const titleOf = (id: string): string => lessons.find((l) => String(l.id) === String(id))?.title || '';
-
-  const handleBackup = (): void => {
-    downloadBackup(buildBackup({ bookmarks, highlights, notes, readLessons, stopMarks }));
-    setNotice('تم تنزيل نسخة احتياطية من مكتبتك.');
-    setTimeout(() => setNotice(''), 3000);
-  };
-
-  const handleCopyAll = async (): Promise<void> => {
-    try {
-      await navigator.clipboard.writeText(backupToText({ bookmarks, highlights, notes, readLessons, stopMarks }, titleOf));
-      setNotice('تم نسخ كل الفوائد والملاحظات إلى الحافظة.');
-    } catch {
-      setNotice('تعذر النسخ إلى الحافظة.');
-    }
-    setTimeout(() => setNotice(''), 3000);
-  };
-
-  const handleCopySingle = async (id: string | number, text: string): Promise<void> => {
-    try {
-      await navigator.clipboard.writeText(text);
-      triggerHaptic('success');
-      setCopiedId(id);
-      setTimeout(() => setCopiedId(null), 1800);
-    } catch {
-      setNotice('تعذر النسخ إلى الحافظة.');
-      setTimeout(() => setNotice(''), 2500);
-    }
-  };
-
-  const handleRestoreFile = async (file: File | undefined): Promise<void> => {
-    if (!file) return;
-    try {
-      const text = await file.text();
-      const data = parseBackupFile(text);
-      restoreLibrary(data);
-      setNotice(`تمت الاستعادة ودمج ${data.bookmarks.length} مفضلة و${data.highlights.length} فائدة.`);
-    } catch (err) {
-      setNotice((err as Error).message);
-    }
-    setTimeout(() => setNotice(''), 4000);
-    if (fileRef.current) fileRef.current.value = '';
-  };
+  const {
+    notice,
+    copiedId,
+    handleBackup,
+    handleCopyAll,
+    handleCopySingle,
+    handleRestoreFile,
+  } = useLibraryActions({
+    bookmarks,
+    highlights,
+    notes,
+    readLessons,
+    stopMarks,
+    lessons,
+    restoreLibrary,
+    fileRef,
+  });
 
   return (
     <div className="mt-3 mt-md-4 mb-5">
@@ -396,105 +295,17 @@ const HighlightsView = () => {
           <div className="highlights-list d-flex flex-column gap-3">
             {filteredHighlights.slice().reverse().map((highlight) => {
               const sourceLesson = lessons.find((l) => String(l.id) === String(highlight.lessonId));
-              const highlightBookName = highlight.bookName || sourceLesson?.bookName || 'كتاب غير محدد';
-              const highlightChapterName = highlight.chapterName || sourceLesson?.chapterName || 'باب غير محدد';
-              const highlightTitle = highlight.title || sourceLesson?.title || 'مسألة غير محددة';
-              const colorClass = highlight.color ? `highlight-card-${highlight.color}` : '';
-
               return (
-                <div
+                <HighlightCard
                   key={highlight.id}
-                  className={`custom-card p-3 p-md-4 shadow-sm highlight-card highlight-masonry-card cv-auto-card ${colorClass}`}
-                >
-                  {/* علامة اقتباس أندلسية خلفية */}
-                  <span className="highlight-quote-mark" aria-hidden="true">❝</span>
-
-                  {/* شريط التحكم العلوي: تصنيف اللون + زر الحذف */}
-                  <div className="d-flex align-items-center justify-content-between gap-2 mb-3 position-relative" style={{ zIndex: 2 }}>
-                    <div className="highlight-color-picker" title="اختر تصنيف ولون الفائدة">
-                      {HIGHLIGHT_COLORS.map((opt) => (
-                        <button
-                          key={opt.key}
-                          type="button"
-                          className={`highlight-color-dot ${highlight.color === opt.key ? 'active' : ''}`}
-                          style={{ backgroundColor: opt.dot }}
-                          onClick={() => {
-                            if (onUpdateHighlightColor) {
-                              onUpdateHighlightColor(highlight.id, highlight.color === opt.key ? '' : opt.key);
-                            }
-                          }}
-                          title={opt.label}
-                          aria-label={opt.label}
-                        />
-                      ))}
-                    </div>
-
-                    <button
-                      className="btn btn-outline-danger btn-sm rounded-circle d-flex align-items-center justify-content-center flex-shrink-0"
-                      style={{ width: '32px', height: '32px', minWidth: '32px' }}
-                      onClick={() => onDeleteHighlight(highlight.id)}
-                      title="حذف الفائدة"
-                      aria-label="حذف الفائدة المقتبسة"
-                    >
-                      <FiTrash2 size={14} />
-                    </button>
-                  </div>
-
-                  {/* نص الفائدة المقتبسة */}
-                  <p className="highlight-text-content mb-3">
-                    "{highlight.text}"
-                  </p>
-
-                  {/* صف المشاركة السريعة والنسخ المباشر */}
-                  <div className="d-flex align-items-center gap-2 mb-3 position-relative flex-wrap" style={{ zIndex: 2 }}>
-                    <button
-                      type="button"
-                      className="btn btn-sm d-inline-flex align-items-center gap-1 shadow-xs"
-                      style={{
-                        backgroundColor: 'var(--badge-bg)',
-                        color: copiedId === highlight.id ? 'var(--primary-color)' : 'var(--text-main)',
-                        border: '1px solid var(--border-color)',
-                        borderRadius: '20px',
-                        fontWeight: 600,
-                        fontSize: '0.8rem',
-                        padding: '4px 12px',
-                        minHeight: '30px',
-                      }}
-                      onClick={() => handleCopySingle(highlight.id, highlight.text)}
-                      title="نسخ نص الفائدة"
-                    >
-                      {copiedId === highlight.id ? <FiCheck size={14} /> : <FiCopy size={13} />}
-                      <span>{copiedId === highlight.id ? 'تم النسخ' : 'نسخ'}</span>
-                    </button>
-
-                    <ShareButton
-                      title="فائدة مقتبسة"
-                      text={highlight.text}
-                      sheikhComment=""
-                      isSmall
-                      lessonId={highlight.lessonId}
-                    />
-                  </div>
-
-                  <hr style={{ opacity: 0.1, margin: '10px 0' }} />
-
-                  {/* معلومات المسألة وزر الانتقال */}
-                  <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 position-relative" style={{ zIndex: 2 }}>
-                    <span className="badge badge-custom text-muted d-flex flex-column align-items-start py-2 px-3" style={{ maxWidth: '75%' }}>
-                      <span className="text-truncate w-100 fw-bold"><FiBook className="ms-1" /> {highlightTitle}</span>
-                      <small className="mt-1 text-truncate w-100" style={{ opacity: 0.85 }}>
-                        {highlightBookName} &gt; {highlightChapterName}
-                      </small>
-                    </span>
-                    <button
-                      className="btn btn-sm btn-light text-primary d-flex align-items-center"
-                      style={{ fontWeight: 'bold', flexShrink: 0, borderRadius: '8px' }}
-                      onClick={() => onOpenLessonById(highlight.lessonId)}
-                    >
-                      الذهاب للمسألة <FiChevronLeft className="me-1" />
-                    </button>
-                  </div>
-                </div>
+                  highlight={highlight}
+                  sourceLesson={sourceLesson}
+                  copiedId={copiedId}
+                  onCopy={handleCopySingle}
+                  onDelete={onDeleteHighlight}
+                  onUpdateColor={onUpdateHighlightColor}
+                  onOpenLessonById={onOpenLessonById}
+                />
               );
             })}
           </div>
