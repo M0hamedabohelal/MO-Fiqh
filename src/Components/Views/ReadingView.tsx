@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useMemo, useRef, lazy, Suspense } from 'react';
+import { useState, useEffect, useMemo, useRef, lazy, Suspense } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   FiVideo,
@@ -13,7 +13,7 @@ import Breadcrumb from '../Header/Breadcrumb';
 import QuoteCard from '../Content/QuoteCard';
 import ExplanationCard from '../Content/ExplanationCard';
 import VideoCard from '../Content/VideoCard';
-import { parseTime } from '../../utils/videoUtils';
+import { computeEffectiveEndTime } from '../../utils/videoUtils';
 import AudioCard from '../Content/AudioCard';
 import NotesCard from '../Content/NotesCard';
 import MediaCard from '../Content/MediaCard';
@@ -24,28 +24,16 @@ import ReadingProgressBar from '../UI/ReadingProgressBar';
 import { useApp, useUIPreferences } from '../Layout/AppContext';
 import type { Lesson } from '../../types';
 import { getStopMarkForBook } from '../../features/stopMarks';
-import { TextSelectionBubble, type SelectionPopupState } from './Reading/TextSelectionBubble';
+import { TextSelectionBubble } from './Reading/TextSelectionBubble';
 import { ReadingHeaderBar } from './Reading/ReadingHeaderBar';
 import { ReadingTopNav } from './Reading/ReadingTopNav';
 import { ReadingBottomNav } from './Reading/ReadingBottomNav';
+import { useTextSelection } from './Reading/useTextSelection';
+import { useLessonPreheat } from './Reading/useLessonPreheat';
 import { useReadingSwipe } from '../../features/reading';
-import { normalizeWithIndex } from '../../utils/glossaryUtil';
 
 // تقسيم المكوّنات الإضافية والتحميل المؤجل لتخفيف حزمة شاشة القراءة الأساسية
 const FloatingTOC = lazy(() => import('../UI/FloatingTOC'));
-
-// البوب-أب (حفظ كفائدة) لا يظهر إلا داخل نص المتن أو تعليق الشيخ
-const BODY_TEXT_SELECTOR = '[data-selectable="body-text"]';
-
-function isInsideBodyText(range: Range): boolean {
-  const toElement = (node: Node): Element | null =>
-    node.nodeType === Node.ELEMENT_NODE ? (node as Element) : node.parentElement;
-  const ancestor = toElement(range.commonAncestorContainer);
-  if (ancestor?.closest(BODY_TEXT_SELECTOR)) return true;
-  const start = toElement(range.startContainer);
-  const end = toElement(range.endContainer);
-  return Boolean(start?.closest(BODY_TEXT_SELECTOR) || end?.closest(BODY_TEXT_SELECTOR));
-}
 
 // شاشة القراءة: نص المسألة + شرح الشيخ + الفيديو + الملاحظات والأدوات التفاعلية
 const ReadingView = () => {
@@ -99,32 +87,7 @@ const ReadingView = () => {
   }, [lessons, currentChapterName]);
 
   // تسخين استباقي في خلفية المتصفح (Zero-Latency Background Pre-heat) للمسألة السابقة والتالية
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const preheatLesson = (target?: Lesson) => {
-      if (!target) return;
-      if (target.mainText) {
-        normalizeWithIndex(target.mainText);
-      }
-      if (target.sheikhExplanation) {
-        normalizeWithIndex(target.sheikhExplanation);
-      }
-      if (target.mediaUrl && typeof Image !== 'undefined') {
-        const img = new Image();
-        img.src = target.mediaUrl;
-      }
-    };
-
-    const idleCb = window.requestIdleCallback || ((cb: () => void) => window.setTimeout(cb, 200));
-    const cancelCb = window.cancelIdleCallback || ((id: number) => window.clearTimeout(id));
-
-    const handle = idleCb(() => {
-      preheatLesson(nextLesson);
-      preheatLesson(prevLesson);
-    });
-
-    return () => cancelCb(handle as number);
-  }, [nextLesson, prevLesson]);
+  useLessonPreheat(prevLesson, nextLesson);
 
   const handlePrintChapter = async (): Promise<void> => {
     if (!lesson) return;
@@ -137,13 +100,7 @@ const ReadingView = () => {
     exportChapterPrint({ chapterName, bookName, lessons: chapterLessons });
   };
 
-  const [selectionPopup, setSelectionPopup] = useState<SelectionPopupState>({
-    show: false,
-    text: '',
-    x: 0,
-    y: 0,
-    below: false,
-  });
+  const { selectionPopup, setSelectionPopup } = useTextSelection();
 
   const [highlightNotice, setHighlightNotice] = useState<string | null>(null);
   const [isTOCOpen, setIsTOCOpen] = useState(false);
@@ -160,147 +117,6 @@ const ReadingView = () => {
     mq.addEventListener('change', handler);
     return () => mq.removeEventListener('change', handler);
   }, []);
-
-  const handleSelection = useCallback((): void => {
-    const sel = window.getSelection();
-    if (!sel || sel.isCollapsed) {
-      setSelectionPopup((prev) => (prev.show ? { ...prev, show: false } : prev));
-      return;
-    }
-    const text = sel.toString().trim();
-    if (text.length < 2) {
-      setSelectionPopup((prev) => (prev.show ? { ...prev, show: false } : prev));
-      return;
-    }
-
-    try {
-      if (sel.rangeCount === 0) return;
-      const range = sel.getRangeAt(0);
-      if (!isInsideBodyText(range)) {
-        setSelectionPopup((prev) => (prev.show ? { ...prev, show: false } : prev));
-        return;
-      }
-
-      let rect = range.getBoundingClientRect();
-      if ((!rect || (rect.width === 0 && rect.height === 0)) && range.getClientRects().length > 0) {
-        rect = range.getClientRects()[0];
-      }
-      if (!rect || (rect.width === 0 && rect.height === 0)) return;
-
-      // حساب أبعاد الشاشة والبوب-أب بدقة لمنع خروجه من الشاشة على الهواتف
-      const isMobile = window.innerWidth <= 768;
-      const screenW = typeof document !== 'undefined' && document.documentElement ? document.documentElement.clientWidth : window.innerWidth;
-      const screenH = window.innerHeight;
-
-      const popupWidth = isMobile ? 240 : 250;
-      const popupHeight = 44;
-      const marginX = 14;
-
-      // منع خروج البوب-أب أفقياً من الشاشة (يساراً أو يميناً)
-      const rawX = rect.left + rect.width / 2;
-      const minX = popupWidth / 2 + marginX;
-      const maxX = Math.max(minX, screenW - popupWidth / 2 - marginX);
-      const clampedX = Math.max(minX, Math.min(maxX, rawX));
-
-      // حساب المساحات الرأسية مع مراعاة شريط التنقل السفلي في الهواتف
-      const bottomNavReserve = isMobile ? 80 : 24;
-      const topReserve = 54;
-      const maxAllowedY = Math.max(topReserve, screenH - bottomNavReserve - popupHeight);
-
-      const spaceBelow = screenH - rect.bottom;
-      const canFitBelow = spaceBelow >= (popupHeight + bottomNavReserve + 6);
-      const canFitAbove = rect.top >= (popupHeight + topReserve + 6);
-
-      let targetY: number;
-      let placeBelow: boolean;
-
-      if (isMobile) {
-        // في الهواتف: تفضيل العرض أسفل النص إذا اتسعت المسافة قبل شريط التنقل، وإلا أعلاه
-        if (canFitBelow) {
-          targetY = rect.bottom + 8;
-          placeBelow = true;
-        } else if (canFitAbove) {
-          targetY = rect.top - popupHeight - 8;
-          placeBelow = false;
-        } else {
-          targetY = spaceBelow > rect.top ? rect.bottom + 6 : rect.top - popupHeight - 6;
-          placeBelow = spaceBelow > rect.top;
-        }
-      } else {
-        // في الشاشات الكبيرة: تفضيل العرض أعلى النص
-        if (canFitAbove) {
-          targetY = rect.top - popupHeight - 8;
-          placeBelow = false;
-        } else {
-          targetY = rect.bottom + 8;
-          placeBelow = true;
-        }
-      }
-
-      const clampedY = Math.max(topReserve, Math.min(maxAllowedY, targetY));
-
-      setSelectionPopup({
-        show: true,
-        text,
-        x: clampedX,
-        y: clampedY,
-        below: placeBelow,
-      });
-    } catch {
-      setSelectionPopup((prev) => (prev.show ? { ...prev, show: false } : prev));
-    }
-  }, []);
-
-  useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | null = null;
-
-    const run = (): void => {
-      handleSelection();
-    };
-
-    const onMouseUp = (): void => {
-      if (timer) clearTimeout(timer);
-      timer = setTimeout(run, 20);
-    };
-
-    const onTouchEnd = (): void => {
-      if (timer) clearTimeout(timer);
-      timer = setTimeout(run, 60);
-    };
-
-    const onSelectionChange = (): void => {
-      const sel = window.getSelection();
-      if (!sel || sel.isCollapsed) {
-        if (timer) clearTimeout(timer);
-        setSelectionPopup((prev) => (prev.show ? { ...prev, show: false } : prev));
-      } else {
-        if (timer) clearTimeout(timer);
-        timer = setTimeout(run, 140);
-      }
-    };
-
-    const onScrollOrResize = (): void => {
-      const sel = window.getSelection();
-      if (sel && !sel.isCollapsed && sel.toString().trim().length >= 2) {
-        if (timer) clearTimeout(timer);
-        timer = setTimeout(run, 60);
-      }
-    };
-
-    document.addEventListener('mouseup', onMouseUp);
-    document.addEventListener('touchend', onTouchEnd, { passive: true });
-    document.addEventListener('selectionchange', onSelectionChange);
-    window.addEventListener('resize', onScrollOrResize);
-    window.addEventListener('scroll', onScrollOrResize, { passive: true });
-    return () => {
-      if (timer) clearTimeout(timer);
-      document.removeEventListener('mouseup', onMouseUp);
-      document.removeEventListener('touchend', onTouchEnd);
-      document.removeEventListener('selectionchange', onSelectionChange);
-      window.removeEventListener('resize', onScrollOrResize);
-      window.removeEventListener('scroll', onScrollOrResize);
-    };
-  }, [handleSelection]);
 
   const saveSelectionAsHighlight = (): void => {
     if (!selectionPopup.text || !lesson) return;
@@ -522,15 +338,7 @@ const ReadingView = () => {
           
           {(() => {
             const nextLesson = lessons[currentIndex + 1];
-            const hasExplicitEnd = Boolean(lesson.endTime && lesson.endTime.trim());
-            const curStart = parseTime(lesson.startTime || lesson.videoTimestamp);
-            const nextStart = nextLesson ? parseTime(nextLesson.startTime || nextLesson.videoTimestamp) : 0;
-            const sameVideo = Boolean(nextLesson && nextLesson.videoUrl && nextLesson.videoUrl === lesson.videoUrl);
-            const effectiveEndTime = hasExplicitEnd
-              ? lesson.endTime
-              : sameVideo && nextStart > curStart
-              ? (nextLesson?.startTime || nextLesson?.videoTimestamp)
-              : undefined;
+            const effectiveEndTime = computeEffectiveEndTime(lesson, nextLesson);
 
             return (
               <div className="perf-contain-media">

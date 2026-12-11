@@ -110,3 +110,35 @@ export const extractVideoId = (url: string | undefined): string | null => {
   const match = url.match(regExp);
   return match ? match[1] : null;
 };
+
+/** الحقول اللازمة لحساب وقت نهاية الفيديو الفعلي */
+export interface EffectiveEndTimeInput {
+  endTime?: string;
+  startTime?: string;
+  videoTimestamp?: string;
+  videoUrl?: string;
+}
+
+/**
+ * وقت نهاية الفيديو الفعلي للمسألة:
+ * - إن كان للمسألة endTime صريح، فهو النهاية.
+ * - وإلا، إن كانت المسألة التالية على نفس الفيديو وتبدأ بعده، فنهايتها بداية التالية.
+ * - وإلا لا نهاية محددة.
+ */
+export const computeEffectiveEndTime = (
+  lesson: EffectiveEndTimeInput,
+  nextLesson?: EffectiveEndTimeInput,
+): string | undefined => {
+  const hasExplicitEnd = Boolean(lesson.endTime && lesson.endTime.trim());
+  if (hasExplicitEnd) return lesson.endTime;
+
+  const curStart = parseTime(lesson.startTime || lesson.videoTimestamp);
+  const nextStart = nextLesson ? parseTime(nextLesson.startTime || nextLesson.videoTimestamp) : 0;
+  const sameVideo = Boolean(
+    nextLesson && nextLesson.videoUrl && nextLesson.videoUrl === lesson.videoUrl,
+  );
+  if (sameVideo && nextStart > curStart) {
+    return nextLesson?.startTime || nextLesson?.videoTimestamp;
+  }
+  return undefined;
+};
