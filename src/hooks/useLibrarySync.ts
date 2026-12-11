@@ -9,12 +9,16 @@ import {
   librarySignature,
   mergeLibraries,
   isSyncDisabled,
+  toSyncable,
+  computePushStamps,
+  FAST_SYNC_DEBOUNCE_MS,
+  NOTE_SYNC_DEBOUNCE_MS,
+  APPLYING_WINDOW_MS,
   type SyncableLibrary,
+  type LibrarySyncInput,
 } from '../features/library';
 import {
   cloudEnabled,
-  KEYS,
-  byId,
   pruneTombstones,
   setSyncDisabled,
   subscribeSyncDisabled,
@@ -39,23 +43,9 @@ import type { StopMarkMap } from '../features/stopMarks';
 //   - `pendingPushSignatureRef`: توقيع الدفعة الجاري رفعها يبتلع صدى كتابتنا فور صدوره بدقة متناهية.
 //   - `applyingRef`: أثناء تطبيق دمج على الحالة المحلية نمنع إطلاق دفعة جديدة، ونؤجل اللقطات الواردة.
 // بدون هذه الحمايات تتحول المزامنة إلى كتابة/لقطة لا نهائية.
-
-// تأخير سريع للإجراءات المنفردة (المفضلة، القراءة، علامات الوقف، الفوائد، الثيم)
-// 300ms يضمن سرعة فائقة تبدو لحظية بين الأجهزة مع دمج النقرات السريعة المتتالية
-const FAST_SYNC_DEBOUNCE_MS = 300;
-// تأخير كتابة الملاحظات أثناء الكتابة اليدوية لمنع الإجهاد مع كل حرف
-const NOTE_SYNC_DEBOUNCE_MS = 1000;
-// نافذة تطبيق الدمج المحلي (250ms تمنح React متسعًا للاستقرار وتمنع الدورات الزائدة)
-const APPLYING_WINDOW_MS = 250;
-
-export interface LibrarySyncInput {
-  bookmarks: string[];
-  highlights: HighlightItem[];
-  notes: Record<string, string>;
-  readLessons: string[];
-  stopMarks: StopMarkMap;
-  theme: string;
-}
+//
+// الثوابت (`FAST_/NOTE_SYNC_DEBOUNCE_MS`, `APPLYING_WINDOW_MS`) والتحويل (`toSyncable`)
+// وحساب الأختام (`computePushStamps`) مقيمة في features/library كي تُختبر منفصلة عن الخطاف.
 
 interface UseLibrarySyncArgs {
   /** هل انتهى تحميل البيانات المحلية؟ لا مزامنة قبلها */
@@ -117,16 +107,6 @@ export function useLibrarySync({ ready, data, onMerged }: UseLibrarySyncArgs): v
   // إبقاء المراجع محدثة بدون إعادة تشغيل الآثار
   useEffect(() => { onMergedRef.current = onMerged; }, [onMerged]);
   useEffect(() => { dataRef.current = data; }, [data]);
-
-  const toSyncable = (src: LibrarySyncInput, stamps: Record<string, number>): SyncableLibrary => ({
-    bookmarks: src.bookmarks.map(String),
-    highlights: src.highlights,
-    notes: src.notes,
-    readLessons: src.readLessons.map(String),
-    updatedAt: stamps,
-    theme: src.theme ?? 'dark',
-    stopMarks: src.stopMarks,
-  });
 
   const previousDataRef = useRef<SyncableLibrary>(toSyncable(data, {}));
 
@@ -355,65 +335,7 @@ export function useLibrarySync({ ready, data, onMerged }: UseLibrarySyncArgs): v
         // updatedAt: طابع زمني لكل مفتاح قابل للاستبدال أو الحذف — أساس حلّ التعارض
         const now = Date.now();
         const prev = previousDataRef.current;
-        const stamps: Record<string, number> = { ...stampsRef.current };
-
-        // أختام الملاحظات الحالية (المعدلة/الجديدة) والمحذوفة حديثًا
-        Object.entries(payload.notes).forEach(([id, text]) => {
-          const key = KEYS.note(id);
-          if (prev.notes[id] !== text || !(key in stamps)) {
-            stamps[key] = now;
-          }
-        });
-        Object.keys(prev.notes ?? {}).forEach((id) => {
-          if (!(id in payload.notes)) stamps[KEYS.note(id)] = now;
-        });
-
-        // أختام الفوائد الحالية والمحذوفة حديثًا
-        payload.highlights.forEach((h: HighlightItem) => {
-          const hid = byId(h);
-          const key = KEYS.highlight(hid);
-          if (!prev.highlights.some((curr) => byId(curr) === hid) || !(key in stamps)) {
-            stamps[key] = now;
-          }
-        });
-        (prev.highlights ?? []).forEach((h: HighlightItem) => {
-          const hid = byId(h);
-          if (!payload.highlights.some((curr) => byId(curr) === hid)) {
-            stamps[KEYS.highlight(hid)] = now;
-          }
-        });
-
-        // أختام المفضلة الحالية (الجديدة) والمحذوفة حديثًا (حذف المفضلة يصبح قابلاً للنشر)
-        payload.bookmarks.forEach((id: string) => {
-          const key = KEYS.bookmark(id);
-          if (!prev.bookmarks.includes(id) || !(key in stamps)) {
-            stamps[key] = now;
-          }
-        });
-        (prev.bookmarks ?? []).forEach((id: string | number) => {
-          const bid = String(id);
-          if (!payload.bookmarks.includes(bid)) {
-            stamps[KEYS.bookmark(bid)] = now;
-          }
-        });
-
-        // أختام المسائل المقروءة الحالية (الجديدة) والمحذوفة حديثًا
-        payload.readLessons.forEach((id: string) => {
-          const key = KEYS.read(id);
-          if (!prev.readLessons.includes(id) || !(key in stamps)) {
-            stamps[key] = now;
-          }
-        });
-        (prev.readLessons ?? []).forEach((id: string | number) => {
-          const rid = String(id);
-          if (!payload.readLessons.includes(rid)) {
-            stamps[KEYS.read(rid)] = now;
-          }
-        });
-
-        if (payload.theme !== prev.theme || !(KEYS.theme in stamps)) {
-          stamps[KEYS.theme] = now;
-        }
+        const stamps = computePushStamps(payload, prev, stampsRef.current, now);
 
         const cleanStamps = pruneTombstones(stamps, payload, now);
 
