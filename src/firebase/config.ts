@@ -132,7 +132,9 @@ let appCheckPromise: Promise<AppCheck> | null = null;
 //   1) سجّل تطبيق الويب في Firebase Console ← App Check ← reCAPTCHA v3، واستخرج المفتاح.
 //   2) اضبط VITE_FIREBASE_APPCHECK_KEY، و VITE_ENABLE_APPCHECK=true في بناء الإنتاج.
 //   3) راقب لوحة App Check حتى تصبح الطلبات "متحقّقة" بنسبة عالية.
-//   4) بعدها فقط: فعّل إنفاذ appCheck.token في firestore.rules.
+//   4) بعدها فقط: فعّل الإنفاذ من Console (App Check ← Firestore) — الطريقة الموصى بها.
+//      البديل عبر القواعد (اختياري): أضف شرط request.auth.token.firebase.appCheck != null
+//      على الكتابة فقط، مع إبقاء القراءة العامة. راجع README للتفاصيل والترتيب الكامل.
 //
 // البوابة مزدوجة: المفتاح الموجود وحده لا يُفعّل App Check — يجب VITE_ENABLE_APPCHECK=true صراحةً.
 export function initAppCheck(): Promise<AppCheck | null> {
