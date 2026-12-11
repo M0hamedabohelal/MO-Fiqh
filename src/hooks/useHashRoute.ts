@@ -25,6 +25,20 @@ interface RouteState {
   chapterName: string | null;
 }
 
+// شاشات القوائم (غير شاشة القراءة) — مصدر واحد يحكم: التبويب الأخير للرجوع،
+// وهل تستحق الشاشة كتابة هاش صريح. أي تكرار لهذه القائمة يُعدّ انحرافًا.
+const LIST_VIEWS = [
+  "books",
+  "chapters",
+  "lessons",
+  "bookmarks",
+  "highlights",
+  "achievements",
+  "admin",
+  "settings",
+  "review",
+] as const;
+
 // إعادة بناء حالة التنقل كاملةً من الرابط الهاشي الحالي
 // الأشكال المدعومة:
 //   #/lesson/{id}
@@ -134,11 +148,7 @@ export function useHashRoute(lessons: Lesson[]) {
 
   // لحفظ التبويب الأخير الذي كان به قائمة (للرجوع إليه)
   const lastListView = useRef<string>(
-    ["books", "chapters", "lessons", "bookmarks", "highlights", "achievements", "admin", "settings", "review"].includes(
-      initialRoute.view,
-    )
-      ? initialRoute.view
-      : "books",
+    (LIST_VIEWS as readonly string[]).includes(initialRoute.view) ? initialRoute.view : "books",
   );
 
   const currentIndexRef = useRef(currentIndex);
@@ -153,11 +163,7 @@ export function useHashRoute(lessons: Lesson[]) {
   }, [currentView]);
 
   useEffect(() => {
-    if (
-      ["books", "chapters", "lessons", "bookmarks", "highlights", "achievements", "admin", "settings", "review"].includes(
-        currentView,
-      )
-    ) {
+    if ((LIST_VIEWS as readonly string[]).includes(currentView)) {
       lastListView.current = currentView;
     }
   }, [currentView]);
@@ -269,11 +275,7 @@ export function useHashRoute(lessons: Lesson[]) {
       } else {
         hash = `#/book/${encode(selectedBookName)}`;
       }
-    } else if (
-      ["hero", "books", "lessons", "bookmarks", "highlights", "achievements", "admin", "settings", "review"].includes(
-        currentView,
-      )
-    ) {
+    } else if (currentView === "hero" || (LIST_VIEWS as readonly string[]).includes(currentView)) {
       hash = `#/${currentView}`;
     }
 
