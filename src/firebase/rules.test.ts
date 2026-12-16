@@ -101,29 +101,33 @@ describe.runIf(isEmulatorRunning)('Firestore Security Rules — Emulator Live Su
 
   it('عداد المشاهدات: ينشئ عدادًا صالحًا ويقبل زيادة واحدة فقط', async () => {
     const userDb = testEnv.authenticatedContext('viewer_1').firestore();
-    const views = userDb.collection('stats').doc('views');
+    const counters = userDb.collection('stats').doc('views').collection('counters');
 
-    await assertSucceeds(views.set({ lesson_4: 1 }, { merge: true }));
-    await assertSucceeds(views.update({ lesson_4: 2 }));
-    await assertSucceeds(views.update({ lesson_90: 1 }));
+    const lesson4 = counters.doc('lesson_4');
+    await assertSucceeds(lesson4.set({ count: 1 }));
+    await assertSucceeds(lesson4.update({ count: 2 }));
+    await assertSucceeds(counters.doc('lesson_90').set({ count: 1 }));
   });
 
   it('عداد المشاهدات: يرفض المفاتيح والقيم والقفزات والكتابة المجهولة', async () => {
     const userDb = testEnv.authenticatedContext('viewer_2').firestore();
-    const views = userDb.collection('stats').doc('views');
+    const counters = userDb.collection('stats').doc('views').collection('counters');
 
-    await assertFails(views.set({ arbitrary: 1 }, { merge: true }));
-    await assertFails(views.set({ lesson_0: 1 }, { merge: true }));
-    await assertFails(views.set({ lesson_4: 2 }, { merge: true }));
-    await assertFails(views.set({ lesson_4: '1' }, { merge: true }));
+    await assertFails(counters.doc('arbitrary').set({ count: 1 }));
+    await assertFails(counters.doc('lesson_0').set({ count: 1 }));
+    await assertFails(counters.doc('lesson_4').set({ count: 2 }));
+    await assertFails(counters.doc('lesson_4').set({ count: '1' }));
+    await assertFails(counters.doc('lesson_4').set({ count: 1, extra: true }));
+    await assertFails(userDb.collection('stats').doc('views').set({ lesson_4: 1 }, { merge: true }));
 
     await testEnv.withSecurityRulesDisabled(async (context) => {
-      await context.firestore().collection('stats').doc('views').set({ lesson_4: 1 });
+      await context.firestore().collection('stats').doc('views').collection('counters').doc('lesson_4').set({ count: 1 });
     });
 
-    await assertFails(views.update({ lesson_4: 3 }));
-    await assertFails(views.update({ lesson_4: 2, lesson_5: 1 }));
-    await assertFails(testEnv.unauthenticatedContext().firestore().collection('stats').doc('views').update({ lesson_4: 2 }));
+    await assertFails(counters.doc('lesson_4').update({ count: 3 }));
+    await assertFails(counters.doc('lesson_4').update({ count: 2, extra: true }));
+    await assertFails(testEnv.unauthenticatedContext().firestore()
+      .collection('stats').doc('views').collection('counters').doc('lesson_4').update({ count: 2 }));
   });
 
   it('الملاحظات الموسعة: يتيح للمالك الكتابة والقراءة والحذف ضمن حد 3000 حرف', async () => {

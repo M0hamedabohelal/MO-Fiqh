@@ -135,20 +135,27 @@ service cloud.firestore {
 
     match /stats/views {
       allow read: if true;
-      allow create: if isSignedIn()
-        && request.resource.data.keys().size() == 1
-        && validViewCounterField(request.resource.data.keys().toList()[0])
-        && request.resource.data[request.resource.data.keys().toList()[0]] is int
-        && request.resource.data[request.resource.data.keys().toList()[0]] == 1;
-      allow update: if isSignedIn()
-        && request.resource.data.diff(resource.data).affectedKeys().size() == 1
-        && validViewCounterField(request.resource.data.diff(resource.data).affectedKeys().toList()[0])
-        && request.resource.data.diff(resource.data).removedKeys().size() == 0
-        && request.resource.data[request.resource.data.diff(resource.data).affectedKeys().toList()[0]] is int
-        && request.resource.data[request.resource.data.diff(resource.data).affectedKeys().toList()[0]]
-          == resource.data.get(request.resource.data.diff(resource.data).affectedKeys().toList()[0], 0) + 1
-        && request.resource.data.keys().size() <= 1000;
+      // Keep existing aggregate counters readable during the transition; clients no longer write here.
+      allow create, update: if false;
       allow delete: if isAdmin();
+
+      match /counters/{counterId} {
+        allow read: if true;
+        allow create: if isSignedIn()
+          && validViewCounterField(counterId)
+          && request.resource.data.keys().hasOnly(['count'])
+          && request.resource.data.keys().size() == 1
+          && request.resource.data.count is int
+          && request.resource.data.count == 1;
+        allow update: if isSignedIn()
+          && validViewCounterField(counterId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['count'])
+          && request.resource.data.diff(resource.data).affectedKeys().size() == 1
+          && request.resource.data.diff(resource.data).removedKeys().size() == 0
+          && request.resource.data.count is int
+          && request.resource.data.count == resource.data.count + 1;
+        allow delete: if isAdmin();
+      }
     }
 
     // ─── سجل أخطاء العميل: إنشاء للمسجلين فقط بصيغة مقيدة، قراءة/حذف للأدمن ───

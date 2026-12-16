@@ -279,7 +279,8 @@ function markCountedThisSession(lessonId: string): void {
   }
 }
 
-// تسجيل مشاهدة مسألة — عداد مركزي في مستند واحد stats/views (للمستخدمين المسجلين فقط لمنع استنزاف الحصص)
+// تسجيل مشاهدة مسألة في مستند مستقل للتحقق من اسم العداد دون فك مفاتيح Map في القواعد.
+// الكتابة للمستخدمين المسجلين فقط لمنع استنزاف الحصص.
 export async function trackLessonView(lessonId: string | number): Promise<void> {
   const idStr = String(lessonId);
   if (hasCountedThisSession(idStr)) return;
@@ -292,8 +293,8 @@ export async function trackLessonView(lessonId: string | number): Promise<void> 
 
     const { db, fs } = await getDb();
     await fs.setDoc(
-      fs.doc(db, 'stats', 'views'),
-      { [`lesson_${lessonId}`]: fs.increment(1) },
+      fs.doc(db, 'stats', 'views', 'counters', `lesson_${lessonId}`),
+      { count: fs.increment(1) },
       { merge: true }
     );
   } catch (err) {
@@ -305,8 +306,16 @@ export async function trackLessonView(lessonId: string | number): Promise<void> 
 // جلب خريطة المشاهدات { lesson_1: 42, ... } للوحة الإدارة
 export async function fetchLessonViews(): Promise<Record<string, number>> {
   const { db, fs } = await getDb();
-  const snap = await fs.getDoc(fs.doc(db, 'stats', 'views'));
-  return snap.exists() ? (snap.data() as Record<string, number>) : {};
+  const [legacySnapshot, countersSnapshot] = await Promise.all([
+    fs.getDoc(fs.doc(db, 'stats', 'views')),
+    fs.getDocs(fs.collection(db, 'stats', 'views', 'counters')),
+  ]);
+  const views = legacySnapshot.exists() ? (legacySnapshot.data() as Record<string, number>) : {};
+  for (const counter of countersSnapshot.docs) {
+    const data = counter.data();
+    views[counter.id] = (views[counter.id] ?? 0) + (typeof data.count === 'number' ? data.count : 0);
+  }
+  return views;
 }
 
 /* ==================== المشرفين (Admins) ==================== */
