@@ -31,6 +31,7 @@ import { useAppVersion }       from './hooks/useAppVersion';
 import { trackLessonView }     from './firebase/services';
 import { BOOKS_LIST }          from './data/books';
 import { safeGet, safeSet } from './utils/safeStorage';
+import { readReadingFontSize } from './utils/readingPreferences';
 import { createUniqueId } from './utils/uniqueId';
 import { useVisitTracking }    from './hooks/useVisitTracking';
 import { useSplash }           from './hooks/useSplash';
@@ -88,10 +89,7 @@ function App() {
   const currentLesson = lessons[currentIndex];
 
   // ─── UI State ───
-  const [fontSize, setFontSize]           = useState(() => {
-    const saved = Number(safeGet('fontSize'));
-    return Number.isFinite(saved) && saved >= 14 && saved <= 24 ? saved : 16;
-  });
+  const [fontSize, setFontSize]           = useState(readReadingFontSize);
   const [theme, setTheme]                 = useState<'dark' | 'sepia' | 'light'>(() => {
     const saved = safeGet('theme');
     if (saved === 'sepia' || saved === 'dark' || saved === 'light') return saved;

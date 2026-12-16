@@ -22,7 +22,7 @@
   --text-main: #2c2c2c;
   --text-on-accent: #ffffff;
   --text-on-primary: #ffffff;
-  --text-muted: #595959;
+  --text-muted: #525252;
   --nav-active-color: #0c3834;
   --card-bg: #ffffff;
   --card-border: rgba(0, 0, 0, 0.05);
@@ -33,8 +33,8 @@
   --font-ui: "Tajawal", sans-serif;
   --font-quote: "Amiri", serif;
   --font-heading: "Amiri", serif;
-  --base-font-size: 16px;
-  --reading-font-size: 16px;
+  --base-font-size: 18px;
+  --reading-font-size: 18px;
   --card-bg-alpha: rgba(255, 255, 255, 0.97);
 
   /* ── مقاييس ورموز تصميم الجوال (Mobile-First Design Tokens) ── */
@@ -71,10 +71,14 @@
 
   --brand-gold-18: color-mix(in srgb, var(--brand-gold) 18%, transparent);
   --brand-teal-22: color-mix(in srgb, var(--brand-teal) 22%, transparent);
-  --tone-success-bg: color-mix(in srgb, var(--tone-success) 10%, transparent);
-  --tone-warning-bg: color-mix(in srgb, var(--tone-warning) 12%, transparent);
-  --tone-danger-bg: color-mix(in srgb, var(--tone-danger) 12%, transparent);
-  --tone-info-bg: color-mix(in srgb, var(--tone-info) 12%, transparent);
+  --tone-success-text: var(--tone-success);
+  --tone-warning-text: var(--tone-warning);
+  --tone-danger-text: #a52f24;
+  --tone-info-text: #1d608b;
+  --tone-success-bg: color-mix(in srgb, var(--tone-success) 18%, transparent);
+  --tone-warning-bg: color-mix(in srgb, var(--tone-warning) 18%, transparent);
+  --tone-danger-bg: color-mix(in srgb, var(--tone-danger) 18%, transparent);
+  --tone-info-bg: color-mix(in srgb, var(--tone-info) 18%, transparent);
 
 }
 
@@ -85,7 +89,7 @@
   --text-main: #e6e8e6;
   --text-on-accent: #121212;
   --text-on-primary: #08231f;
-  --text-muted: #a9b1ad;
+  --text-muted: #b2bab6;
   --nav-active-color: #e2c06a;
   --card-bg: #1a2020;             /* مائل للتينال ليمتزج مع هوية الموقع */
   --card-border: rgba(255, 255, 255, 0.08);
@@ -107,9 +111,13 @@
 
   --brand-gold-18: color-mix(in srgb, var(--brand-gold) 18%, transparent);
   --brand-teal-22: color-mix(in srgb, var(--brand-teal) 22%, transparent);
-  --tone-success-bg: color-mix(in srgb, var(--tone-success) 16%, transparent);
-  --tone-warning-bg: color-mix(in srgb, var(--tone-warning) 16%, transparent);
-  --tone-danger-bg: color-mix(in srgb, var(--tone-danger) 16%, transparent);
+  --tone-success-text: var(--tone-success);
+  --tone-warning-text: var(--tone-warning);
+  --tone-danger-text: #ff8275;
+  --tone-info-text: #73b9e8;
+  --tone-success-bg: color-mix(in srgb, var(--tone-success) 18%, transparent);
+  --tone-warning-bg: color-mix(in srgb, var(--tone-warning) 18%, transparent);
+  --tone-danger-bg: color-mix(in srgb, var(--tone-danger) 18%, transparent);
   --tone-info-bg: color-mix(in srgb, var(--tone-info) 18%, transparent);
 
 }
@@ -659,7 +667,52 @@ button:active:not(:disabled),
 }
 /* Bootstrap overrides */
 .text-muted {
+  /* Bootstrap's utility is !important; retain this override for theme safety. */
   color: var(--text-muted) !important;
+}
+.text-muted.text-secondary-important {
+  color: var(--text-main) !important;
+}
+
+.skip-to-content:not(:focus) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.skip-to-content:focus {
+  position: fixed;
+  inset-block-start: 8px;
+  inset-inline-start: 8px;
+  z-index: var(--z-overlay);
+  width: auto;
+  padding: 12px 20px;
+  background: var(--card-bg);
+  color: var(--text-main);
+  border: 2px solid var(--accent-color);
+  border-radius: 8px;
+}
+.reading-font-hint {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-main);
+  background: var(--badge-bg);
+  padding: 4px 8px;
+  border-radius: 8px;
+  font-size: 0.85rem;
+}
+.reading-font-hint p { margin: 0; }
+.reading-font-hint button {
+  flex-shrink: 0;
+  min-width: 44px;
+  min-height: 44px;
+  border: 1px solid var(--accent-color);
+  border-radius: 8px;
+  color: var(--text-main);
+  background: var(--card-bg);
 }
 
 /* Sidebar / Slider */
@@ -683,7 +736,7 @@ button:active:not(:disabled),
   --text-main: #2b1c10;
   --text-on-accent: #ffffff;
   --text-on-primary: #f7f1e1;
-  --text-muted: #66503f;
+  --text-muted: #5b4535;
   --nav-active-color: #8c531b;
   --card-bg: #fdf9f0;
   --card-border: rgba(90, 48, 14, 0.12);
@@ -706,10 +759,14 @@ button:active:not(:disabled),
 
   --brand-gold-18: color-mix(in srgb, var(--brand-gold) 18%, transparent);
   --brand-teal-22: color-mix(in srgb, var(--brand-teal) 22%, transparent);
-  --tone-success-bg: color-mix(in srgb, var(--tone-success) 12%, transparent);
-  --tone-warning-bg: color-mix(in srgb, var(--tone-warning) 14%, transparent);
-  --tone-danger-bg: color-mix(in srgb, var(--tone-danger) 14%, transparent);
-  --tone-info-bg: color-mix(in srgb, var(--tone-info) 14%, transparent);
+  --tone-success-text: var(--tone-success);
+  --tone-warning-text: #704612;
+  --tone-danger-text: #922f25;
+  --tone-info-text: #304e75;
+  --tone-success-bg: color-mix(in srgb, var(--tone-success) 18%, transparent);
+  --tone-warning-bg: color-mix(in srgb, var(--tone-warning) 18%, transparent);
+  --tone-danger-bg: color-mix(in srgb, var(--tone-danger) 18%, transparent);
+  --tone-info-bg: color-mix(in srgb, var(--tone-info) 18%, transparent);
 }
 
 [data-theme="sepia"] .custom-card {
@@ -833,7 +890,7 @@ button:active:not(:disabled),
   bottom: 0;
   left: 0;
   right: 0;
-  height: var(--nav-h);
+  height: calc(var(--nav-h) + env(safe-area-inset-bottom, 0px));
   background-color: var(--card-bg);
   box-shadow: 0 -4px 20px var(--shadow-soft);
   display: flex;
@@ -867,7 +924,7 @@ button:active:not(:disabled),
   box-sizing: border-box;
 }
 
-.mobile-bottom-nav .nav-item > span,
+.mobile-bottom-nav .nav-item > .mobile-nav-label,
 .mobile-bottom-nav .nav-item > svg,
 .mobile-bottom-nav .nav-item > div {
   position: relative;
@@ -883,6 +940,12 @@ button:active:not(:disabled),
   border: 1px solid var(--brand-gold-18, rgba(200, 169, 126, 0.22));
   box-shadow: 0 2px 8px var(--shadow-soft);
   pointer-events: none;
+}
+
+.mobile-nav-label {
+  display: block;
+  white-space: nowrap;
+  line-height: 1.4;
 }
 
 .mobile-bottom-nav .nav-item svg {
@@ -1362,11 +1425,11 @@ body:has(input:not([type="checkbox"]):not([type="radio"]):focus, textarea:focus)
   }
 
   .mobile-bottom-nav {
-    padding: 8px 0 !important;
+    padding: 4px 0 calc(4px + env(safe-area-inset-bottom, 0px));
   }
 
   .mobile-bottom-nav .nav-item {
-    font-size: 0.66rem !important;
+    font-size: 0.72rem !important;
     gap: 2px !important;
   }
 }

@@ -55,7 +55,7 @@ const MobileBottomNav = ({
           />
         )}
         <FiHome size={21} aria-hidden="true" />
-        <span>الرئيسة</span>
+        <span className="mobile-nav-label">الرئيسة</span>
       </button>
 
       {/* 2. الفهرس */}
@@ -74,7 +74,7 @@ const MobileBottomNav = ({
           />
         )}
         <FiBook size={21} aria-hidden="true" />
-        <span>الفهرس</span>
+        <span className="mobile-nav-label">الفهرس</span>
       </button>
 
       {/* 3. البحث */}
@@ -85,7 +85,7 @@ const MobileBottomNav = ({
         onClick={handleSearch}
       >
         <FiSearch size={22} aria-hidden="true" />
-        <span>بحث</span>
+        <span className="mobile-nav-label">بحث</span>
       </button>
 
       {/* 4. الفوائد والمحفوظات */}
@@ -104,7 +104,7 @@ const MobileBottomNav = ({
           />
         )}
         <FiEdit3 size={21} aria-hidden="true" />
-        <span>الفوائد</span>
+        <span className="mobile-nav-label">الفوائد</span>
       </button>
 
       {/* 5. المزيد والإعدادات */}
@@ -133,7 +133,7 @@ const MobileBottomNav = ({
             />
           )}
         </div>
-        <span>المزيد</span>
+        <span className="mobile-nav-label">المزيد</span>
       </button>
     </nav>
   );

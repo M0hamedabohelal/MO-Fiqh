@@ -261,10 +261,17 @@ export function useAppData({ isOffline, deferCloud = false }: { isOffline: boole
     setCloudAttemptDone(true);
     cloudRetryRef.current = succeeded ? 0 : cloudRetryRef.current + 1;
     if (!succeeded) {
+      let fallbackTimer: ReturnType<typeof setTimeout> | undefined;
       try {
-        const cached = await fetchLessons();
+        const cached = await Promise.race([
+          fetchLessons(),
+          new Promise<Lesson[]>((resolve) => {
+            fallbackTimer = setTimeout(() => resolve([]), MANUAL_LESSONS_TIMEOUT_MS);
+          }),
+        ]);
         applyCachedLessons(cached);
-      } catch { /* تجاهل — الداتا المحلية المضمّنة تغطي */ }
+      } catch { /* إبقاء المحتوى المتاح أو حالة الخطأ القابلة لإعادة المحاولة */ }
+      finally { clearTimeout(fallbackTimer); }
       const attempts = cloudRetryRef.current;
       setCloudStatus((prev) => (manual || attempts >= 3 ? 'offline' : (prev === 'synced' ? prev : 'syncing')));
       if (attempts === 1) {

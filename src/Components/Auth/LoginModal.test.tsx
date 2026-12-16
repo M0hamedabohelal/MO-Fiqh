@@ -2,6 +2,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import type { User } from 'firebase/auth';
+import { useState } from 'react';
 
 const mockLogin = vi.fn();
 const mockRegister = vi.fn();
@@ -32,7 +33,67 @@ vi.mock('./AuthContext', () => ({
 
 import LoginModal from './LoginModal';
 
+function ModalLauncher() {
+  const [open, setOpen] = useState(false);
+  return <>
+    <button onClick={() => setOpen(true)}>فتح الحساب</button>
+    <LoginModal isOpen={open} onClose={() => setOpen(false)} />
+  </>;
+}
+
 describe('LoginModal Component', () => {
+  it.each(['close', 'escape', 'backdrop', 'password', 'google', 'register', 'logout'])('restores focus after %s closure', async (path) => {
+    mockLogin.mockResolvedValue({ success: true });
+    mockRegister.mockResolvedValue({ success: true });
+    mockLoginWithGoogle.mockResolvedValue({ success: true });
+    mockLogout.mockResolvedValue(undefined);
+    if (path === 'logout') mockAuthState.user = { uid: 'u', email: 'test@example.com' } as User;
+    render(<ModalLauncher />);
+    const launcher = screen.getByRole('button', { name: 'فتح الحساب' });
+    launcher.focus();
+    fireEvent.click(launcher);
+    const dialog = screen.getByRole('dialog');
+    expect(dialog.getAttribute('aria-modal')).toBe('true');
+    expect(dialog.getAttribute('aria-labelledby')).toBe('login-title');
+    if (path !== 'logout') expect(document.activeElement).toBe(screen.getByPlaceholderText('البريد الإلكتروني'));
+    if (path === 'close') fireEvent.click(screen.getByLabelText('إغلاق نافذة الدخول'));
+    if (path === 'escape') fireEvent.keyDown(document, { key: 'Escape' });
+    if (path === 'backdrop') fireEvent.click(dialog.parentElement!);
+    if (path === 'google') fireEvent.click(screen.getByText('المتابعة بحساب Google'));
+    if (path === 'logout') fireEvent.click(screen.getByRole('button', { name: /تسجيل الخروج/ }));
+    if (path === 'password' || path === 'register') {
+      if (path === 'register') fireEvent.click(screen.getByText('ليس لديك حساب؟ أنشئ حساباً جديداً'));
+      fireEvent.submit(dialog.querySelector('form')!);
+    }
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(document.activeElement).toBe(launcher);
+  });
+
+  it('keeps input focus across parent rerenders and restores the original trigger on unmount', () => {
+    const launcher = document.createElement('button');
+    document.body.append(launcher);
+    launcher.focus();
+    const { rerender, unmount } = render(<LoginModal isOpen onClose={() => {}} />);
+    const password = screen.getByPlaceholderText('كلمة المرور (6 حروف على الأقل)');
+    password.focus();
+    rerender(<LoginModal isOpen onClose={() => {}} />);
+    expect(document.activeElement).toBe(password);
+    unmount();
+    expect(document.activeElement).toBe(launcher);
+    launcher.remove();
+  });
+
+  it('wraps keyboard focus within the dialog', () => {
+    render(<LoginModal isOpen onClose={vi.fn()} />);
+    const close = screen.getByLabelText('إغلاق نافذة الدخول');
+    const last = screen.getByText('ليس لديك حساب؟ أنشئ حساباً جديداً');
+    close.focus();
+    fireEvent.keyDown(document, { key: 'Tab', shiftKey: true });
+    expect(document.activeElement).toBe(last);
+    fireEvent.keyDown(document, { key: 'Tab' });
+    expect(document.activeElement).toBe(close);
+  });
+
   beforeEach(() => {
     vi.clearAllMocks();
     mockAuthState = {

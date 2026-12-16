@@ -1,12 +1,16 @@
 // حبس التركيز داخل الموودال + إغلاق بـ Escape — تحسين إتاحة وصول خفيف بدون اعتماديات
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import type { RefObject } from 'react';
 
 export function useFocusTrap(
   containerRef: RefObject<HTMLElement | null>,
   active: boolean,
   onEscape: () => void,
+  initialFocusSelector?: string,
 ): void {
+  const onEscapeRef = useRef(onEscape);
+  useEffect(() => { onEscapeRef.current = onEscape; }, [onEscape]);
+
   useEffect(() => {
     if (!active) return;
     const el = containerRef.current;
@@ -21,21 +25,28 @@ export function useFocusTrap(
         ),
       ).filter((n) => !n.hasAttribute('disabled'));
 
-    const first = focusables()[0];
+    const first = (initialFocusSelector ? el.querySelector<HTMLElement>(initialFocusSelector) : null) ?? focusables()[0];
     (first ?? el).focus?.();
 
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
-        onEscape();
+        onEscapeRef.current();
         return;
       }
       if (e.key !== 'Tab') return;
       const items = focusables();
-      if (items.length === 0) return;
+      if (items.length === 0) {
+        e.preventDefault();
+        el.focus();
+        return;
+      }
       const firstItem = items[0];
       const lastItem = items[items.length - 1];
-      if (e.shiftKey && document.activeElement === firstItem) {
+      if (!el.contains(document.activeElement)) {
+        e.preventDefault();
+        (e.shiftKey ? lastItem : firstItem).focus();
+      } else if (e.shiftKey && document.activeElement === firstItem) {
         e.preventDefault();
         lastItem.focus();
       } else if (!e.shiftKey && document.activeElement === lastItem) {
@@ -47,7 +58,7 @@ export function useFocusTrap(
     document.addEventListener('keydown', onKey);
     return () => {
       document.removeEventListener('keydown', onKey);
-      prevFocused?.focus?.();
+      if (prevFocused?.isConnected) prevFocused.focus();
     };
-  }, [containerRef, active, onEscape]);
+  }, [containerRef, active, initialFocusSelector]);
 }

@@ -25,7 +25,7 @@ const LoginModal = ({ isOpen, onClose, onSuccess }: LoginModalProps) => {
   const [googleBusy, setGoogleBusy] = useState(false);
 
   const dialogRef = useRef<HTMLDivElement | null>(null);
-  useFocusTrap(dialogRef, isOpen, onClose);
+  useFocusTrap(dialogRef, isOpen, onClose, 'input:not([disabled])');
 
   // إغلاق تلقائي فوري بمجرد اكتمال تسجيل الدخول (خاصة مع Google Popup/Redirect)
   const hadUserOnOpenRef = useRef(Boolean(user));
@@ -111,7 +111,7 @@ const LoginModal = ({ isOpen, onClose, onSuccess }: LoginModalProps) => {
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
-        aria-label={mode === 'login' ? 'تسجيل الدخول' : 'إنشاء حساب'}
+        aria-labelledby="login-title"
         tabIndex={-1}
         initial={{ scale: 0.95, opacity: 0, y: 10 }}
         animate={{ scale: 1, opacity: 1, y: 0 }}
@@ -156,7 +156,7 @@ const LoginModal = ({ isOpen, onClose, onSuccess }: LoginModalProps) => {
           >
             <FiX size={18} />
           </button>
-          <h5 className="mb-0 fw-bold text-center" style={{ color: '#fbdc99', fontSize: '1.1rem' }}>
+          <h5 id="login-title" className="mb-0 fw-bold text-center" style={{ color: '#fbdc99', fontSize: '1.1rem' }}>
             {user ? '👤 حسابك' : mode === 'login' ? '🔐 تسجيل الدخول' : '✨ إنشاء حساب جديد'}
           </h5>
           <p className="mb-0 text-center mt-1" style={{ color: 'rgba(255,255,255,0.6)', fontSize: '0.78rem' }}>

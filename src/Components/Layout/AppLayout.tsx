@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { FiUser } from 'react-icons/fi';
 import ErrorState, { RetryButton } from '../UI/ErrorState';
 import { OfflineBanner } from '../UI/OfflineBanner';
@@ -45,8 +45,20 @@ const AppLayout = () => {
     selectedBookName,
     setCurrentView,
     onOpenSearch, onOpenLogin,
-    contentSource, isOffline, reloadFromCloud,
+    contentReady, isOffline, reloadFromCloud,
   } = useApp();
+
+  const [retrying, setRetrying] = useState(false);
+  const retryContent = async () => {
+    setRetrying(true);
+    try {
+      await reloadFromCloud(true);
+    } catch {
+      // Keep the actionable error visible if the content request rejects.
+    } finally {
+      setRetrying(false);
+    }
+  };
 
   // الشاشات التي تعتمد على المسائل فعليًا — تُستبدل بحالة "تعذّر تحميل المسائل" عند غياب المحتوى
   const contentViews = ['books', 'chapters', 'lessons', 'reading', 'bookmarks', 'highlights', 'achievements', 'review'];
@@ -69,6 +81,12 @@ const AppLayout = () => {
   return (
     <MotionConfig reducedMotion="user">
       <div className="row g-0">
+        <a className="skip-to-content" href="#main" onClick={(event) => {
+          event.preventDefault();
+          const main = document.getElementById('main');
+          main?.focus();
+          main?.scrollIntoView?.({ block: 'start' });
+        }}>تخطَّ إلى المحتوى</a>
 
     {/* الشريط الجانبي */}
     <div
@@ -107,13 +125,14 @@ const AppLayout = () => {
         />
       </header>
 
-      <main id="main-content" className="container mt-4" style={{ maxWidth: '850px' }}>
+      <main id="main" tabIndex={-1} className="container mt-4" style={{ maxWidth: '850px' }}>
         {/* عنوان الصفحة الدلالي: الشاشات تستخدم h3/h4 للتنسيق، فبدون h1 يفقد
             الزحّاف وقارئ الشاشة عنوان الصفحة الرئيسي. مخفي بصريًا بلا أي أثر على التصميم. */}
         <h1 className="visually-hidden">{viewTitle}</h1>
         {/* لا يوجد محتوى إطلاقًا (لا سحابة ولا كاش): حالة صريحة مع إعادة محاولة.
             قبل ذلك كانت اللقطة المضمّنة القديمة (16 مسألة) تُعرض صامتة كأنها الكتاب كله. */}
-        {contentSource === 'empty' && contentViews.includes(currentView) ? (
+        {lessons.length === 0 && contentViews.includes(currentView) ? (
+          !contentReady ? <ViewSpinner label="جارٍ تحميل المحتوى..." /> :
           <ErrorState
             kind={isOffline ? 'offline' : 'network'}
             title="تعذّر تحميل المسائل"
@@ -122,9 +141,9 @@ const AppLayout = () => {
               : 'لم يصل المحتوى من السحابة. تحقّق من الاتصال ثم أعد المحاولة.'}
             primaryAction={(
               <RetryButton
-                onRetry={() => { void reloadFromCloud(true); }}
+                onRetry={() => { void retryContent(); }}
                 disabled={isOffline}
-                busy={false}
+                busy={retrying}
               />
             )}
           />
@@ -178,9 +197,6 @@ const AppLayout = () => {
               )}
 
               {currentView === 'reading' && !currentLesson && (
-                lessons.length === 0 ? (
-                  <ViewSpinner label="جارٍ تحميل المسألة..." />
-                ) : (
                   <ErrorState
                     kind="notfound"
                     title="المسألة غير موجودة"
@@ -196,7 +212,6 @@ const AppLayout = () => {
                       </button>
                     )}
                   />
-                )
               )}
 
               {currentView === 'reading' && currentLesson && (

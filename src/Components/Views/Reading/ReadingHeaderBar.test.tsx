@@ -19,6 +19,7 @@ describe('ReadingHeaderBar Component', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    localStorage.clear();
     window.scrollTo = vi.fn();
   });
 
@@ -94,6 +95,26 @@ describe('ReadingHeaderBar Component', () => {
 
     fireEvent.click(readBtn);
     expect(onToggleRead).toHaveBeenCalled();
+  });
+
+  it('shows the font hint once and persists dismissal across mounts', () => {
+    const { unmount } = render(<ReadingHeaderBar {...defaultProps} />);
+    expect(screen.getByRole('group', { name: 'حجم خط القراءة' }).getAttribute('aria-describedby')).toBe('reading-font-hint');
+    expect(localStorage.getItem('fqh_reading_font_hint_seen')).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: 'إخفاء تلميح حجم الخط' }));
+    expect(screen.queryByText('فهمت')).toBeNull();
+    unmount();
+    render(<ReadingHeaderBar {...defaultProps} />);
+    expect(screen.queryByText('فهمت')).toBeNull();
+  });
+
+  it('does not repeat the hint after navigating away without dismissing', () => {
+    const { unmount } = render(<ReadingHeaderBar {...defaultProps} />);
+    expect(screen.getByText('فهمت')).toBeTruthy();
+    unmount();
+    render(<ReadingHeaderBar {...defaultProps} />);
+    expect(screen.queryByText('فهمت')).toBeNull();
+    expect(screen.getByText('١٨')).toBeTruthy();
   });
 
   it('التحكم في حجم الخط (A+ و A-) يستدعي setFontSize مع احترام الحدود', () => {

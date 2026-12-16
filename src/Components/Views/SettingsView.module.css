@@ -136,20 +136,20 @@
 
 .statusSuccess {
   background: var(--tone-success-bg);
-  color: var(--tone-success);
-  border: 1px solid color-mix(in srgb, var(--tone-success) 25%, transparent);
+  color: var(--tone-success-text);
+  border: 1px solid var(--tone-success);
 }
 
 .statusWarning {
   background: var(--tone-warning-bg);
-  color: var(--tone-warning);
-  border: 1px solid color-mix(in srgb, var(--tone-warning) 25%, transparent);
+  color: var(--tone-warning-text);
+  border: 1px solid var(--tone-warning);
 }
 
 .statusInfo {
   background: var(--tone-info-bg);
-  color: var(--tone-info);
-  border: 1px solid color-mix(in srgb, var(--tone-info) 25%, transparent);
+  color: var(--tone-info-text);
+  border: 1px solid var(--tone-info);
 }
 
 /* Actions Row */
@@ -300,26 +300,26 @@
 
 .feedbackAlertSuccess {
   background: var(--tone-success-bg);
-  border: 1px solid color-mix(in srgb, var(--tone-success) 30%, transparent);
-  color: var(--tone-success);
+  border: 1px solid var(--tone-success);
+  color: var(--tone-success-text);
 }
 
 .feedbackAlertError {
   background: var(--tone-danger-bg);
-  border: 1px solid color-mix(in srgb, var(--tone-danger) 30%, transparent);
-  color: var(--tone-danger);
+  border: 1px solid var(--tone-danger);
+  color: var(--tone-danger-text);
 }
 
 .feedbackAlertInfo {
   background: var(--tone-info-bg);
-  border: 1px solid color-mix(in srgb, var(--tone-info) 30%, transparent);
-  color: var(--tone-info);
+  border: 1px solid var(--tone-info);
+  color: var(--tone-info-text);
 }
 
 .feedbackAlertWarning {
   background: var(--tone-warning-bg);
-  border: 1px solid color-mix(in srgb, var(--tone-warning) 30%, transparent);
-  color: var(--tone-warning);
+  border: 1px solid var(--tone-warning);
+  color: var(--tone-warning-text);
 }
 
 /* Meta Footer */

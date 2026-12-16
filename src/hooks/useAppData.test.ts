@@ -9,6 +9,7 @@ const mock = vi.hoisted(() => ({
   listeners: [] as Array<{ onNext: (lessons: unknown[], fromCache: boolean) => void; onError: (e: unknown) => void }>,
   cached: [] as unknown[],
   glossaryCalls: 0,
+  cacheHangs: false,
 }));
 
 vi.mock('../firebase/config', () => ({
@@ -21,7 +22,7 @@ vi.mock('../firebase/services', () => ({
     mock.listeners.push({ onNext: onNext as never, onError: onError as never });
     return () => {};
   },
-  fetchLessons: async () => mock.cached,
+  fetchLessons: async () => mock.cacheHangs ? new Promise<never>(() => {}) : mock.cached,
   fetchGlossary: async () => { mock.glossaryCalls += 1; return {}; },
 }));
 
@@ -44,6 +45,7 @@ beforeEach(() => {
   mock.listeners.length = 0;
   mock.cached = [];
   mock.glossaryCalls = 0;
+  mock.cacheHangs = false;
 });
 
 afterEach(() => {
@@ -58,6 +60,16 @@ async function mountAndSettle() {
 }
 
 describe('useAppData — مصدر المحتوى', () => {
+  it('settles a manual retry even when the server and cache both stall', async () => {
+    mock.cacheHangs = true;
+    const { result, unmount } = renderHook(() => useAppData({ isOffline: false, deferCloud: true }));
+    let request!: Promise<boolean>;
+    act(() => { request = result.current.reloadFromCloud(true); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_100); });
+    await expect(request).resolves.toBe(false);
+    expect(result.current.contentSource).toBe('empty');
+    unmount();
+  });
   it('لقطة خادمية تُعلن النجاح وتُصنَّف cloud، مع ترتيب الكتب', async () => {
     const { result } = await mountAndSettle();
     expect(mock.listeners.length).toBeGreaterThan(0);

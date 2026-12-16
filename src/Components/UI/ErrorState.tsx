@@ -57,7 +57,7 @@ const ErrorState = ({
         <Icon size={30} />
       </div>
       <h2 className="error-state-title">{title}</h2>
-      {message && <p className="error-state-message">{message}</p>}
+      {message && <p className="error-state-message text-muted text-secondary-important">{message}</p>}
       {(primaryAction || secondaryActions) && (
         <div className="error-state-actions">
           {primaryAction}

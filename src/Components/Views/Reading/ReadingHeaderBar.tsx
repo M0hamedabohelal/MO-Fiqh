@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   FiArrowRight,
   FiCheckCircle,
@@ -8,6 +8,9 @@ import {
 } from 'react-icons/fi';
 import { triggerHaptic } from '../../../utils/haptics';
 import { toArabicNumerals } from '../../../utils/numerals';
+import { safeGet, safeSet } from '../../../utils/safeStorage';
+
+const FONT_HINT_KEY = 'fqh_reading_font_hint_seen';
 
 interface ReadingHeaderBarProps {
   onBackToIndex: () => void;
@@ -36,6 +39,11 @@ export const ReadingHeaderBar = ({
   lessonTitle,
   isScrolled,
 }: ReadingHeaderBarProps) => {
+  const [showFontHint, setShowFontHint] = useState(() => safeGet(FONT_HINT_KEY) !== 'true');
+  useEffect(() => {
+    if (showFontHint) safeSet(FONT_HINT_KEY, 'true');
+  }, [showFontHint]);
+
   const handleBack = () => {
     triggerHaptic('light');
     onBackToIndex();
@@ -162,6 +170,9 @@ export const ReadingHeaderBar = ({
           {/* 4. مغير حجم الخط المدمج */}
           <div
             className="d-flex align-items-center shadow-sm p-1 font-size-ctrl-box flex-shrink-0"
+            role="group"
+            aria-label="حجم خط القراءة"
+            aria-describedby={showFontHint ? 'reading-font-hint' : undefined}
             style={{
               backgroundColor: 'var(--badge-bg)',
               borderColor: 'var(--border-color)',
@@ -234,6 +245,13 @@ export const ReadingHeaderBar = ({
           </button>
         </div>
       </div>
+
+      {showFontHint && (
+        <div className="reading-font-hint">
+          <p id="reading-font-hint">لتكبير الخط اضغط <bdi>A+</bdi> في أدوات القراءة أعلاه، ولتصغيره اضغط <bdi>A−</bdi>.</p>
+          <button type="button" onClick={() => setShowFontHint(false)} aria-label="إخفاء تلميح حجم الخط">فهمت</button>
+        </div>
+      )}
 
       {/* الصف الثاني: عنوان المسألة المثبت عند التمرير — بكامل عرض الشريط وبمظهر أندلسي راقٍ وواضح تماماً */}
       {lessonTitle && (
