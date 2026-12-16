@@ -1,5 +1,5 @@
 // تبويب إدارة المسائل — إضافة وتعديل وحذف واستيراد بالجملة مباشرة على السحابة
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import type { ChangeEvent, FormEvent } from 'react';
 import {
   FiPlus, FiX, FiBook,
@@ -52,6 +52,7 @@ const AdminLessonsTab = ({
   const [historyDocId, setHistoryDocId] = useState<string | null>(null);
   const [historyItems, setHistoryItems] = useState<LessonRevision[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
+  const historyRequestId = useRef(0);
   const [showDeleted, setShowDeleted] = useState(false);
   const [deletedLessons, setDeletedLessons] = useState<DeletedLessonItem[] | null>(null);
 
@@ -106,18 +107,23 @@ const AdminLessonsTab = ({
 
   const toggleLessonHistory = async (docId: string): Promise<void> => {
     if (historyDocId === docId) {
+      historyRequestId.current += 1;
       setHistoryDocId(null);
+      setHistoryItems([]);
+      setHistoryLoading(false);
       return;
     }
+    const requestId = ++historyRequestId.current;
     setHistoryDocId(docId);
     setHistoryItems([]);
     setHistoryLoading(true);
     try {
-      setHistoryItems(await fetchLessonRevisions(docId));
+      const revisions = await fetchLessonRevisions(docId);
+      if (historyRequestId.current === requestId) setHistoryItems(revisions);
     } catch {
-      flash('error', 'تعذر تحميل سجل التعديلات السابقة.');
+      if (historyRequestId.current === requestId) flash('error', 'تعذر تحميل سجل التعديلات السابقة.');
     } finally {
-      setHistoryLoading(false);
+      if (historyRequestId.current === requestId) setHistoryLoading(false);
     }
   };
 
