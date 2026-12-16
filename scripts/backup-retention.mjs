@@ -11,8 +11,7 @@ import { join } from 'node:path';
  * @param {number} options.maxAgeDays أقصى عمر للملفات بالأيام للنسخ الزائدة عن 3 (افتراضي: 30)
  */
 export function applyRetentionPolicy(dir, { maxFiles = 10, maxAgeDays = 30 } = {}) {
-  try {
-    const files = readdirSync(dir);
+    const files = readdirSync(dir).filter((name) => name.endsWith('.json'));
     if (!files.length) return { pruned: 0, retained: 0 };
 
     const now = Date.now();
@@ -23,11 +22,7 @@ export function applyRetentionPolicy(dir, { maxFiles = 10, maxAgeDays = 30 } = {
     for (const f of files) {
       const fullPath = join(dir, f);
       let stat;
-      try {
-        stat = statSync(fullPath);
-      } catch {
-        continue;
-      }
+      stat = statSync(fullPath);
       if (!stat.isFile()) continue;
 
       let prefix = 'other';
@@ -50,14 +45,9 @@ export function applyRetentionPolicy(dir, { maxFiles = 10, maxAgeDays = 30 } = {
         const isOld = now - item.mtime > maxAgeMs;
         // الاحتفاظ بأحدث النسخ، وحذف ما يتجاوز الحد أو العمر الزائد عن 3
         if (index >= maxFiles || (index >= 3 && isOld)) {
-          try {
-            unlinkSync(item.path);
-            totalPruned++;
-            console.log(`   🧹 سياسة الاحتفاظ: حذف نسخة قديمة: ${item.name}`);
-          } catch (err) {
-            console.warn(`   ⚠️ تعذر حذف ${item.name}: ${err.message}`);
-            totalRetained++;
-          }
+          unlinkSync(item.path);
+          totalPruned++;
+          console.log(`   🧹 سياسة الاحتفاظ: حذف نسخة قديمة: ${item.name}`);
         } else {
           totalRetained++;
         }
@@ -69,8 +59,4 @@ export function applyRetentionPolicy(dir, { maxFiles = 10, maxAgeDays = 30 } = {
     }
 
     return { pruned: totalPruned, retained: totalRetained };
-  } catch (err) {
-    console.warn(`⚠️ تعذر تطبيق سياسة الاحتفاظ: ${err.message}`);
-    return { pruned: 0, retained: 0 };
-  }
 }

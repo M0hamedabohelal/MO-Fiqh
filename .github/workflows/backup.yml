@@ -12,6 +12,10 @@ concurrency:
   group: firestore-backup
   cancel-in-progress: false
 
+permissions:
+  actions: read
+  contents: read
+
 jobs:
   backup:
     runs-on: ubuntu-latest
@@ -26,36 +30,60 @@ jobs:
 
       - run: npm ci
 
-      - name: Write Firebase config
-        run: |
-          cat > .env.local <<EOF
-          VITE_FIREBASE_API_KEY=${{ vars.VITE_FIREBASE_API_KEY }}
-          VITE_FIREBASE_AUTH_DOMAIN=${{ vars.VITE_FIREBASE_AUTH_DOMAIN }}
-          VITE_FIREBASE_PROJECT_ID=${{ vars.VITE_FIREBASE_PROJECT_ID }}
-          VITE_FIREBASE_STORAGE_BUCKET=${{ vars.VITE_FIREBASE_STORAGE_BUCKET }}
-          VITE_FIREBASE_MESSAGING_SENDER_ID=${{ vars.VITE_FIREBASE_MESSAGING_SENDER_ID }}
-          VITE_FIREBASE_APP_ID=${{ vars.VITE_FIREBASE_APP_ID }}
-          EOF
-
-      - name: Verify Service Account Key
+      - name: Verify service account secret
         run: npm run check:backup-key
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
 
-      - name: Run Firestore Backup
+      - name: Export and validate complete Firestore backup
+        id: backup
         run: npm run backup
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+
+      - name: Validate artifact file before upload
+        run: node scripts/validate-firestore-backup.mjs "${{ steps.backup.outputs.backup_path }}"
 
       - name: Upload Backup Artifact
         uses: actions/upload-artifact@v4
         with:
           name: firestore-backups
-          path: backups/
+          path: ${{ steps.backup.outputs.backup_path }}
           retention-days: 30
 
+      - name: Report consecutive backup failures
+        if: ${{ failure() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_API_URL: ${{ github.api_url }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+          GITHUB_STEP_SUMMARY: ${{ github.step_summary }}
+        run: |
+          node --input-type=module <<'NODE'
+          const endpoint = `${process.env.GITHUB_API_URL}/repos/${process.env.GITHUB_REPOSITORY}/actions/workflows/backup.yml/runs?per_page=100`;
+          let streak = 1;
+          let apiWarning = '';
+          try {
+            const response = await fetch(endpoint, { headers: { Accept: 'application/vnd.github+json', Authorization: `Bearer ${process.env.GH_TOKEN}`, 'X-GitHub-Api-Version': '2022-11-28' } });
+            if (!response.ok) throw new Error(`GitHub Actions API returned HTTP ${response.status}`);
+            const { workflow_runs: runs = [] } = await response.json();
+            const previous = runs.filter((run) => String(run.id) !== process.env.GITHUB_RUN_ID && run.status === 'completed').sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+            for (const run of previous) {
+              if (run.conclusion !== 'failure') break;
+              streak += 1;
+            }
+          } catch (error) {
+            apiWarning = ` Consecutive history could not be queried: ${error.message}.`;
+            console.error(`::error title=Backup failure history unavailable::${error.message}`);
+          }
+          const message = `Scheduled Firestore backup failed. Consecutive failed runs: ${streak}.${apiWarning} Check the failed step logs. If the service-account check failed, add the FIREBASE_SERVICE_ACCOUNT Actions secret. No backup artifact was uploaded.`;
+          await import('node:fs/promises').then(({ appendFile }) => appendFile(process.env.GITHUB_STEP_SUMMARY, `## ❌ Firestore backup failed\n\n${message}\n`));
+          console.error(`::error title=Firestore backup consecutive failures::${message}`);
+          NODE
+
       - name: Summary
-        if: success()
+        if: ${{ success() }}
         run: |
           echo "### 🛡️ اكتمل النسخ الاحتياطي اليومي بنجاح" >> "$GITHUB_STEP_SUMMARY"
-          echo "تم حفظ النسخة في مسار \`backups/\` ورفعها كـ Artifact لمدة 30 يومًا." >> "$GITHUB_STEP_SUMMARY"
+          echo "تم التحقق من اكتمال بيانات Firestore وعدد المستندات قبل رفع النسخة كـ Artifact لمدة 30 يومًا." >> "$GITHUB_STEP_SUMMARY"
