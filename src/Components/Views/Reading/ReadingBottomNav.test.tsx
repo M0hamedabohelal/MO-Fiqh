@@ -21,14 +21,14 @@ describe('ReadingBottomNav Component', () => {
   it('يعرض رقم المسألة وإجمالي المسائل ورقم الصفحة بشكل سليم ومنفصل', () => {
     render(<ReadingBottomNav {...baseProps} />);
 
-    expect(screen.getByText(/المسألة 6 من 85/i)).toBeTruthy();
-    expect(screen.getByText(/صفحة 23/i)).toBeTruthy();
+    expect(screen.getByText(/المسألة ٦ من ٨٥/)).toBeTruthy();
+    expect(screen.getByText(/صفحة ٢٣/)).toBeTruthy();
   });
 
   it('لا يعرض عنصر الصفحة إذا لم تكن متوفرة أو فارغة', () => {
     render(<ReadingBottomNav {...baseProps} pageNumber={null} />);
 
-    expect(screen.getByText(/المسألة 6 من 85/i)).toBeTruthy();
+    expect(screen.getByText(/المسألة ٦ من ٨٥/)).toBeTruthy();
     expect(screen.queryByText(/صفحة/i)).toBeNull();
   });
 

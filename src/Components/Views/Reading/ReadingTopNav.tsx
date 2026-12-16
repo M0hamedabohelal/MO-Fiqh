@@ -1,5 +1,6 @@
 import { FiChevronLeft, FiChevronRight } from 'react-icons/fi';
 import { triggerHaptic } from '../../../utils/haptics';
+import { toArabicNumerals } from '../../../utils/numerals';
 import type { Lesson } from '../../../types';
 
 export interface ReadingTopNavProps {
@@ -76,7 +77,7 @@ export const ReadingTopNav = ({
       {/* مؤشر رقم المسألة في المنتصف ونقاط مسائل الباب */}
       <div className="reading-top-nav-counter flex-shrink-0 d-flex flex-column align-items-center gap-1">
         <span className="badge-pill-counter">
-          المسألة {currentIndex + 1} من {totalLessons}
+          المسألة {toArabicNumerals(currentIndex + 1)} من {toArabicNumerals(totalLessons)}
         </span>
         {chapterLessons && chapterLessons.length > 1 && (
           <div
@@ -93,8 +94,8 @@ export const ReadingTopNav = ({
                   type="button"
                   role="tab"
                   aria-selected={isCurrent}
-                  aria-label={`المسألة ${idx + 1}: ${cl.title}`}
-                  title={`المسألة ${idx + 1}: ${cl.title}`}
+                  aria-label={`المسألة ${toArabicNumerals(idx + 1)}: ${cl.title}`}
+                  title={`المسألة ${toArabicNumerals(idx + 1)}: ${cl.title}`}
                   onClick={() => {
                     triggerHaptic('selection');
                     onSelectChapterLesson?.(cl);

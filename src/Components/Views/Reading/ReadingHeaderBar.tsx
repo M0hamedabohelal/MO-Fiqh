@@ -7,6 +7,7 @@ import {
   FiList,
 } from 'react-icons/fi';
 import { triggerHaptic } from '../../../utils/haptics';
+import { toArabicNumerals } from '../../../utils/numerals';
 
 interface ReadingHeaderBarProps {
   onBackToIndex: () => void;
@@ -190,7 +191,7 @@ export const ReadingHeaderBar = ({
               }}
               aria-hidden="true"
             >
-              {fontSize}
+              {toArabicNumerals(fontSize)}
             </span>
             <button
               type="button"

@@ -1,5 +1,6 @@
 import { FiChevronLeft, FiChevronRight, FiBookOpen } from 'react-icons/fi';
 import { triggerHaptic } from '../../../utils/haptics';
+import { toArabicNumerals } from '../../../utils/numerals';
 
 interface ReadingBottomNavProps {
   currentIndex: number;
@@ -40,12 +41,12 @@ export const ReadingBottomNav = ({
     <nav className="reading-bottom-nav" aria-label="التنقل للدرس السابق أو التالي">
       <div className="reading-bottom-nav-meta">
         <span className="reading-meta-pill">
-          المسألة {currentIndex + 1} من {totalLessons}
+          المسألة {toArabicNumerals(currentIndex + 1)} من {toArabicNumerals(totalLessons)}
         </span>
         {hasPage && (
           <span className="reading-meta-pill">
             <FiBookOpen size={14} aria-hidden="true" />
-            <span>صفحة {pageNumber}</span>
+            <span>صفحة {toArabicNumerals(String(pageNumber ?? ''))}</span>
           </span>
         )}
       </div>

@@ -14,6 +14,7 @@ import QuoteCard from '../Content/QuoteCard';
 import ExplanationCard from '../Content/ExplanationCard';
 import VideoCard from '../Content/VideoCard';
 import { computeEffectiveEndTime } from '../../utils/videoUtils';
+import { toArabicNumerals } from '../../utils/numerals';
 import AudioCard from '../Content/AudioCard';
 import NotesCard from '../Content/NotesCard';
 import MediaCard from '../Content/MediaCard';
@@ -276,7 +277,7 @@ const ReadingView = () => {
           <div className="reading-meta d-flex justify-content-center align-items-center flex-wrap gap-2 mb-3 mb-md-4">
             {String(lesson.pageNumber ?? '').trim() && (
               <span className="badge badge-custom d-inline-flex align-items-center py-1 px-2 px-md-3 shadow-sm">
-                <FiBook className="ms-1 ms-md-2" style={{ color: 'var(--accent-color)' }} /> ص {lesson.pageNumber}
+                <FiBook className="ms-1 ms-md-2" style={{ color: 'var(--accent-color)' }} /> ص {toArabicNumerals(String(lesson.pageNumber))}
               </span>
             )}
             {String(lesson.videoNumber ?? '').trim() && (

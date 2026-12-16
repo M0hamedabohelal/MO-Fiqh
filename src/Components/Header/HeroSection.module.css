@@ -9,19 +9,24 @@
 
 :root {
   --hero-gold-primary: #c9a84c;
+  /* C2: ذهبي دلالي للنصوص/الرموز — أغمق ليحقّق تباين WCAG AA (≥4.5:1) على الخلفيات الفاتحة */
+  --hero-gold-text: #966816;
+  --hero-heading-gradient: linear-gradient(135deg, #966816 0%, #8a5e12 45%, #8a5e12 80%, #7d5410 100%);
   --hero-gold-glow: rgba(201, 168, 76, 0.32);
-  --hero-gold-border: rgba(201, 168, 76, 0.28);
+  --hero-gold-border: rgba(201, 168, 76, 0.5);
   --hero-emerald-deep: #0c3834;
   --hero-emerald-light: #16564f;
   --hero-bg-surface: #fbf9f5;
   --hero-text-primary: #1e2624;
   --hero-text-secondary: #526360;
   --hero-glass-surface: rgba(255, 255, 255, 0.82);
-  --hero-glass-border: rgba(201, 168, 76, 0.24);
+  --hero-glass-border: rgba(201, 168, 76, 0.4);
 }
 
 [data-theme="dark"] {
   --hero-gold-primary: #e2c06a;
+  --hero-gold-text: #e2c06a;
+  --hero-heading-gradient: linear-gradient(135deg, #f5d77f 0%, #e2c06a 45%, #e2c06a 80%, #c9a84c 100%);
   --hero-gold-glow: rgba(226, 192, 106, 0.3);
   --hero-gold-border: rgba(226, 192, 106, 0.28);
   --hero-emerald-deep: #081a18;
@@ -35,15 +40,18 @@
 
 [data-theme="sepia"] {
   --hero-gold-primary: #b37e28;
+  /* C2: ذهبي دلالي أغمق للسيبيا ليحقّق تباين WCAG AA على خلفياته الفاتحة */
+  --hero-gold-text: #8c531b;
+  --hero-heading-gradient: linear-gradient(135deg, #8c531b 0%, #8c531b 45%, #7d5410 80%, #7d5410 100%);
   --hero-gold-glow: rgba(179, 126, 40, 0.28);
-  --hero-gold-border: rgba(179, 126, 40, 0.32);
+  --hero-gold-border: rgba(179, 126, 40, 0.5);
   --hero-emerald-deep: #4a2810;
   --hero-emerald-light: #6a3a18;
   --hero-bg-surface: #f7f1e1;
   --hero-text-primary: #2b1c10;
   --hero-text-secondary: #5e4838;
   --hero-glass-surface: rgba(253, 249, 240, 0.9);
-  --hero-glass-border: rgba(179, 126, 40, 0.28);
+  --hero-glass-border: rgba(179, 126, 40, 0.4);
 }
 
 /* ── 1. Animations & Choreography ── */
@@ -574,7 +582,7 @@
   font-family: 'Aref Ruqaa', 'Amiri', serif;
   font-weight: 700;
   font-size: clamp(1.6rem, 3vh, 2.2rem);
-  color: var(--hero-gold-primary);
+  color: var(--hero-gold-text);
   line-height: 1;
   padding-inline-end: 4px;
   letter-spacing: 0.3px;
@@ -597,14 +605,14 @@
   font-family: 'Tajawal', sans-serif;
   font-size: clamp(0.8rem, 1.3vh, 0.9rem);
   font-weight: 600;
-  color: var(--hero-gold-primary);
+  color: var(--hero-gold-text);
   box-shadow: 0 4px 18px rgba(0, 0, 0, 0.03);
   white-space: nowrap;
   pointer-events: none;
 }
 
 .badge-sparkle {
-  color: var(--hero-gold-primary);
+  color: var(--hero-gold-text);
   font-size: 0.85em;
   opacity: 0.9;
 }
@@ -646,7 +654,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--hero-gold-primary);
+  color: var(--hero-gold-text);
   flex-shrink: 0;
 }
 
@@ -779,7 +787,7 @@
   font-family: 'Tajawal', sans-serif;
   font-size: clamp(0.78rem, 1.3vh, 0.88rem);
   font-weight: 600;
-  color: var(--hero-gold-primary);
+  color: var(--hero-gold-text);
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.03);
   margin-bottom: clamp(0.25rem, 0.8dvh, 0.5rem);
   animation: heroFadeUp 0.5s ease backwards;
@@ -793,7 +801,7 @@
   margin: 0 0 clamp(0.1rem, 0.3dvh, 0.25rem);
   line-height: 1.05;
   letter-spacing: 0.5px;
-  background: linear-gradient(135deg, #f5d77f 0%, #c9a84c 45%, #e2c06a 80%, #b8933b 100%);
+  background: var(--hero-heading-gradient);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   filter: drop-shadow(0 4px 18px rgba(201, 168, 76, 0.35));
@@ -806,7 +814,7 @@
   font-family: 'Amiri', serif;
   font-size: clamp(1.05rem, 1.8dvh, 1.35rem);
   font-weight: 700;
-  color: var(--hero-gold-primary);
+  color: var(--hero-gold-text);
   margin: 0 0 clamp(0.25rem, 0.6dvh, 0.45rem);
   line-height: 1.4;
   text-align: center;
@@ -938,7 +946,7 @@
 .btn-ghost:hover {
   background: rgba(201, 168, 76, 0.12);
   border-color: var(--hero-gold-primary);
-  color: var(--hero-gold-primary);
+  color: var(--hero-gold-text);
 }
 
 .btn-ghost:active {
@@ -992,7 +1000,7 @@
   justify-content: space-between;
   align-items: center;
   font-size: 0.78rem;
-  color: var(--hero-gold-primary);
+  color: var(--hero-gold-text);
   font-weight: 700;
 }
 
@@ -1045,14 +1053,14 @@
 }
 
 .hadith-ornament {
-  color: var(--hero-gold-primary);
+  color: var(--hero-gold-text);
   font-size: clamp(0.9rem, 1.4vh, 1.05rem);
 }
 
 .hadith-text {
   font-family: 'Amiri', serif;
   font-size: clamp(0.82rem, 1.4vh, 0.98rem);
-  color: var(--hero-gold-primary);
+  color: var(--hero-gold-text);
   font-weight: 700;
   text-align: center;
   line-height: 1.4;

@@ -23,7 +23,7 @@ describe('ReadingTopNav Component', () => {
   it('يعرض مؤشر رقم المسألة وزري السابق والتالي بشكل صحيح', () => {
     render(<ReadingTopNav {...defaultProps} />);
 
-    expect(screen.getByText('المسألة 4 من 10')).toBeTruthy();
+    expect(screen.getByText('المسألة ٤ من ١٠')).toBeTruthy();
     expect(screen.getByRole('button', { name: /المسألة السابقة/i })).toBeTruthy();
     expect(screen.getByRole('button', { name: /المسألة التالية/i })).toBeTruthy();
   });

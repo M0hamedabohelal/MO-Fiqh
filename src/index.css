@@ -35,7 +35,7 @@
   --font-heading: "Amiri", serif;
   --base-font-size: 16px;
   --reading-font-size: 16px;
-  --card-bg-alpha: rgba(255, 255, 255, 0.85);
+  --card-bg-alpha: rgba(255, 255, 255, 0.97);
 
   /* ── مقاييس ورموز تصميم الجوال (Mobile-First Design Tokens) ── */
   --tap-min: 44px;
@@ -60,8 +60,9 @@
 
   /* ── الرموز الدلالية ونظام الألوان (Design Tokens) ── */
   --tone-success: #196934;
-  --tone-warning: #d35400;
-  --tone-danger: #e74c3c;
+  /* C1: تغميق warning/danger ليحقّقا تباين WCAG AA (≥4.5:1) للنص على الخلفيات الفاتحة */
+  --tone-warning: #a04000;
+  --tone-danger: #c0392b;
   --tone-info: #2980b9;
   --brand-gold: #966816;
   --brand-teal: #5cc0b5;
@@ -92,7 +93,7 @@
   --badge-bg: #232b2b;
   --badge-border: rgba(255, 255, 255, 0.1);
   --sidebar-bg: #161b1b;
-  --card-bg-alpha: rgba(26, 32, 32, 0.82);
+  --card-bg-alpha: rgba(26, 32, 32, 0.97);
 
   /* ── الرموز الدلالية — الوضع الداكن ── */
   --tone-success: #2ecc71;
@@ -690,11 +691,12 @@ button:active:not(:disabled),
   --badge-bg: #f2e7d0;
   --badge-border: rgba(90, 48, 14, 0.16);
   --sidebar-bg: #f0e5cd;
-  --card-bg-alpha: rgba(253, 249, 240, 0.94);
+  --card-bg-alpha: rgba(253, 249, 240, 0.98);
 
   /* ── الرموز الدلالية — وضع السيبيا (تراثي) ── */
   --tone-success: #1d5b32;
-  --tone-warning: #b0762a;
+  /* C1: تغميق warning في السيبيا ليحقّق تباين WCAG AA (≥4.5:1) على خلفياته الفاتحة */
+  --tone-warning: #8a5a1f;
   --tone-danger: #b23a2e;
   --tone-info: #3d6494;
   --brand-gold: #b37e28;

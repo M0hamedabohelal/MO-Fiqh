@@ -6,6 +6,7 @@ import { useApp } from '../Layout/AppContext';
 import type { BookStats } from '../../types';
 import { readVisitDays, visitDaysStorageKey, VISIT_DAYS_UPDATED_EVENT } from '../../hooks/useVisitTracking';
 import { useReviewStats } from '../../hooks/useReviewMode';
+import { toArabicNumerals } from '../../utils/numerals';
 
 
 
@@ -76,18 +77,18 @@ const AchievementsView = () => {
 
   const badges: Badge[] = [
     { icon: FiBook, title: 'أول الغيث', desc: 'اقرأ أول مسألة', earned: readCount >= 1 },
-    { icon: FiZap, title: 'المثابر', desc: '3 أيام متتالية', earned: streak >= 3 },
-    { icon: FiAward, title: 'الأسبوع الذهبي', desc: '7 أيام متتالية', earned: streak >= 7 },
+    { icon: FiZap, title: 'المثابر', desc: `${toArabicNumerals(3)} أيام متتالية`, earned: streak >= 3 },
+    { icon: FiAward, title: 'الأسبوع الذهبي', desc: `${toArabicNumerals(7)} أيام متتالية`, earned: streak >= 7 },
     // شارة ختمة مستقلة لكل كتاب — التقدم بعدد الكتب المُتممة
     ...(booksWithStats || []).map((b) => ({
       icon: FiStar,
       title: `ختمة ${b.bookName}`,
-      desc: b.issuesCount > 0 ? `${b.readCount} من ${b.issuesCount} مسائل` : 'لا مسائل بعد',
+      desc: b.issuesCount > 0 ? `${toArabicNumerals(b.readCount)} من ${toArabicNumerals(b.issuesCount)} مسائل` : 'لا مسائل بعد',
       earned: b.issuesCount > 0 && b.readCount >= b.issuesCount,
     })),
-    { icon: FiEdit3, title: 'المقتبس', desc: 'احفظ 10 فوائد', earned: (highlights || []).length >= 10 },
-    { icon: FiFileText, title: 'المدون', desc: 'اكتب 5 ملاحظات', earned: notesCount >= 5 },
-    { icon: FiRefreshCw, title: 'المسترجع الحافظ', desc: 'أتمم 3 جلسات مراجعة', earned: reviewStats.totalCompletedSessions >= 3 },
+    { icon: FiEdit3, title: 'المقتبس', desc: `احفظ ${toArabicNumerals(10)} فوائد`, earned: (highlights || []).length >= 10 },
+    { icon: FiFileText, title: 'المدون', desc: `اكتب ${toArabicNumerals(5)} ملاحظات`, earned: notesCount >= 5 },
+    { icon: FiRefreshCw, title: 'المسترجع الحافظ', desc: `أتمم ${toArabicNumerals(3)} جلسات مراجعة`, earned: reviewStats.totalCompletedSessions >= 3 },
   ];
   const earnedCount = badges.filter((b) => b.earned).length;
 
@@ -138,15 +139,15 @@ const AchievementsView = () => {
             className="position-absolute top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center fw-bold"
             style={{ fontSize: '1.3rem', color: 'var(--primary-color)' }}
           >
-            {overall}%
+            {toArabicNumerals(overall)}%
           </div>
         </div>
         <div>
           <h5 className="fw-bold mb-2" style={{ color: 'var(--text-main)' }}>رحلتك الفقهية</h5>
           <p className="text-muted mb-0" style={{ lineHeight: '1.9' }}>
-            قرأت {readCount} من {totalLessons} مسائل
+            قرأت {toArabicNumerals(readCount)} من {toArabicNumerals(totalLessons)} مسائل
             {streak > 0 && (
-              <> — وسلسلتك الحالية <strong style={{ color: 'var(--primary-color)' }}>{streak} {streak === 1 ? 'يوم' : 'أيام'}</strong></>
+              <> — وسلسلتك الحالية <strong style={{ color: 'var(--primary-color)' }}>{toArabicNumerals(streak)} {streak === 1 ? 'يوم' : 'أيام'}</strong></>
             )}
           </p>
         </div>
@@ -163,7 +164,7 @@ const AchievementsView = () => {
           <div className="col-6 col-md-3" key={label}>
             <div className="custom-card p-3 text-center shadow-sm h-100">
               <Icon size={22} className="mb-2" style={{ color: 'var(--accent-color)' }} />
-              <div className="fw-bold" style={{ fontSize: '1.4rem', color: 'var(--text-main)' }}>{value}</div>
+              <div className="fw-bold" style={{ fontSize: '1.4rem', color: 'var(--text-main)' }}>{toArabicNumerals(value)}</div>
               <small className="text-muted">{label}</small>
             </div>
           </div>
@@ -210,7 +211,7 @@ const AchievementsView = () => {
               <div className="custom-card p-3 d-flex align-items-center justify-content-between gap-2 shadow-sm">
                 <div>
                   <div className="fw-bold" style={{ color: 'var(--text-main)' }}>{b.bookName}</div>
-                  <small className="text-muted">{b.issuesCount} مسائل مُتممة</small>
+                  <small className="text-muted">{toArabicNumerals(b.issuesCount)} مسائل مُتممة</small>
                 </div>
                 <button
                   className="btn btn-sm d-flex align-items-center gap-2 flex-shrink-0"
@@ -258,7 +259,7 @@ const AchievementsView = () => {
 
       {/* الشارات */}
       <h5 className="fw-bold mb-3" style={{ color: 'var(--primary-color)' }}>
-        الشارات ({earnedCount} من {badges.length})
+        الشارات ({toArabicNumerals(earnedCount)} من {toArabicNumerals(badges.length)})
       </h5>
       <div className="row g-3">
         {badges.map(({ icon: Icon, title, desc, earned }) => (
