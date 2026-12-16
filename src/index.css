@@ -272,11 +272,7 @@ input.form-control,
 }
 
 /* ─── تنسيق النصوص التوضيحية (Placeholder) لجميع الحقول وعبر الثيمات الثلاثة ─── */
-::placeholder {
-  color: var(--text-muted) !important;
-  opacity: 0.85 !important;
-}
-
+::placeholder,
 input::placeholder,
 textarea::placeholder,
 .form-control::placeholder {
@@ -290,11 +286,7 @@ textarea::placeholder,
 }
 
 /* 1. الوضع الداكن (Dark Theme): وضوح وتباين عالي للنص التوضيحي */
-[data-theme="dark"] ::placeholder {
-  color: #9eb0a8 !important;
-  opacity: 0.92 !important;
-}
-
+[data-theme="dark"] ::placeholder,
 [data-theme="dark"] input::placeholder,
 [data-theme="dark"] textarea::placeholder,
 [data-theme="dark"] .form-control::placeholder {
@@ -302,11 +294,7 @@ textarea::placeholder,
   opacity: 0.92 !important;
 }
 
-[data-theme="dark"] ::-webkit-input-placeholder {
-  color: #9eb0a8 !important;
-  opacity: 0.92 !important;
-}
-
+[data-theme="dark"] ::-webkit-input-placeholder,
 [data-theme="dark"] input[type="search"]::placeholder,
 [data-theme="dark"] input[type="search"]::-webkit-input-placeholder {
   color: #9eb0a8 !important;
@@ -319,11 +307,7 @@ textarea::placeholder,
 }
 
 /* 2. الوضع الصحراوي / سيبيا (Sepia Theme) */
-[data-theme="sepia"] ::placeholder {
-  color: #7d6855 !important;
-  opacity: 0.88 !important;
-}
-
+[data-theme="sepia"] ::placeholder,
 [data-theme="sepia"] input::placeholder,
 [data-theme="sepia"] textarea::placeholder,
 [data-theme="sepia"] .form-control::placeholder {
@@ -825,7 +809,6 @@ button:active:not(:disabled),
   .sidebar-container,
   .glossary-tooltip-popup,
   .mobile-bottom-nav,
-  .reading-progress-fixed,
   .topbar,
   button,
   .btn,
@@ -864,7 +847,6 @@ button:active:not(:disabled),
   /* حارس الطباعة من الثيم الداكن: نمنع أي نص فاتح (var(--text-main)) من الظهور على ورق أبيض */
   .custom-card,
   .explanation-card,
-  .notes-card,
   .list-btn,
   .badge-custom,
   .search-input,
@@ -876,8 +858,7 @@ button:active:not(:disabled),
   }
   .custom-card h5,
   .custom-card h3,
-  .custom-card strong,
-  .lessons-text {
+  .custom-card strong {
     color: #111 !important;
   }
 }
@@ -1190,8 +1171,7 @@ button:active:not(:disabled),
   }
 
   /* إخفاء شريط التنقل عند فتح لوحة المفاتيح لحقل نصي فقط؛ تركيز checkbox لا يخفيه */
-  body:has(input:not([type="checkbox"]):not([type="radio"]):focus, textarea:focus) .mobile-bottom-nav,
-body:has(input:not([type="checkbox"]):not([type="radio"]):focus, textarea:focus) .mobile-search-fab {
+  body:has(input:not([type="checkbox"]):not([type="radio"]):focus, textarea:focus) .mobile-bottom-nav {
   display: none !important;
 }
 
@@ -1360,11 +1340,6 @@ body:has(input:not([type="checkbox"]):not([type="radio"]):focus, textarea:focus)
   /* ─── صفحة الإعدادات ─── */
   .custom-card.p-5 {
     padding: 1.25rem !important;
-  }
-
-  .btn-lg {
-    font-size: 0.95rem !important;
-    padding: 10px 16px !important;
   }
 
   /* ─── شريط التنقل السفلي ─── */
@@ -1599,23 +1574,6 @@ body:has(input:not([type="checkbox"]):not([type="radio"]):focus, textarea:focus)
   color: #bb8fce;
 }
 
-.reading-sticky-title-mobile {
-  font-family: var(--font-heading);
-  letter-spacing: -0.01em;
-  animation: readingTitleSlideDown 0.22s ease-out;
-}
-
-@keyframes readingTitleSlideDown {
-  from {
-    opacity: 0;
-    transform: translateY(-4px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
 [data-theme="dark"] .reading-header-toolbar {
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
   border-color: rgba(255, 255, 255, 0.08);
@@ -1748,11 +1706,6 @@ body:has(input:not([type="checkbox"]):not([type="radio"]):focus, textarea:focus)
   font-weight: 600;
   white-space: nowrap;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
-}
-
-.reading-actions .font-size-group button:hover {
-  background-color: var(--accent-color);
-  color: var(--text-on-accent) !important;
 }
 
 /* تجربة القراءة على الهاتف: مساحة لمس مريحة وملاحة متناسقة تمنع أي تمرير أفقي */
@@ -2328,38 +2281,7 @@ body:has(input:not([type="checkbox"]):not([type="radio"]):focus, textarea:focus)
 
 
 
-/* زر تحديث التطبيق داخل شاشة الإعدادات عند توفر نسخة جديدة */
-.update-ready-btn {
-  position: relative;
-  overflow: hidden;
-  animation: updateReadyPulse 2.2s ease-in-out infinite alternate;
-  box-shadow: 0 3px 14px color-mix(in srgb, var(--accent-color) 45%, transparent);
-  transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.2s ease, box-shadow 0.2s ease;
-}
-
-.update-ready-btn:hover {
-  transform: scale(1.05);
-  filter: brightness(1.08);
-  box-shadow: 0 6px 20px color-mix(in srgb, var(--accent-color) 70%, transparent);
-}
-
-.update-ready-btn:active {
-  transform: scale(0.95);
-}
-
-@keyframes updateReadyPulse {
-  0% {
-    box-shadow: 0 3px 12px color-mix(in srgb, var(--accent-color) 35%, transparent);
-    filter: brightness(1);
-  }
-  100% {
-    box-shadow: 0 6px 20px color-mix(in srgb, var(--accent-color) 65%, transparent);
-    filter: brightness(1.06);
-  }
-}
-
-[data-reduced-motion="true"] .update-pop-btn,
-[data-reduced-motion="true"] .update-ready-btn {
+[data-reduced-motion="true"] .update-pop-btn {
   animation: none !important;
   transform: none !important;
 }
@@ -2369,8 +2291,7 @@ body:has(input:not([type="checkbox"]):not([type="radio"]):focus, textarea:focus)
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .update-pop-btn,
-  .update-ready-btn {
+  .update-pop-btn {
     animation: none !important;
     transform: none !important;
   }
