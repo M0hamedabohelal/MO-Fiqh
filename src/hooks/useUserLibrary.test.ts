@@ -52,11 +52,11 @@ describe('useUserLibrary — ضيف', () => {
     await waitFor(() => expect(result.current.notes).toEqual({ '9': 'قديمة' }));
 
     // إضافة/تعديل: مسموح محليًا
-    act(() => result.current.saveNoteForLesson(9, 'نص'));
+    await act(async () => { await result.current.saveNoteForLesson(9, 'نص'); });
     await waitFor(() => expect(result.current.notes).toEqual({ '9': 'نص' }));
 
     // مسح: مسموح
-    act(() => result.current.saveNoteForLesson(9, '   '));
+    await act(async () => { await result.current.saveNoteForLesson(9, '   '); });
     await waitFor(() => expect(result.current.notes).toEqual({}));
     expect(JSON.parse(localStorage.getItem('guest_notes') || '{}')).toEqual({});
   });

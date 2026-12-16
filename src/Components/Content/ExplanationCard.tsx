@@ -242,6 +242,7 @@ const ExplanationCard = ({ explanation, searchQuery, glossary = defaultGlossary 
                 className="btn btn-sm d-inline-flex align-items-center gap-1 px-2 py-1"
                 title={isExpanded ? 'طي الشرح' : 'توسيع الشرح'}
                 aria-label={isExpanded ? 'طي الشرح (الترويسة)' : 'توسيع الشرح (الترويسة)'}
+                aria-expanded={isExpanded}
                 style={{
                   background: 'transparent',
                   border: 'none',

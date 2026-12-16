@@ -44,6 +44,11 @@ jobs:
           node-version: 22
           cache: npm
 
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
       - run: npm ci
 
       # قيمة المفاتيح تُشحن داخل حزمة الموقع أصلًا، وتُهيّئ البيئة لكل الخطوات.
@@ -64,7 +69,8 @@ jobs:
       - run: npm run lint
       - run: npm run deadcode
       - run: npm test
-      - run: npm run check:content
+      - run: npm run test:rules:emulator
+      - run: npm run check:content -- --strict
       - run: npm run audit:data
 
       # build ينفّذ generate-seo.mjs (يولّد public/lessons وpublic/books لأنها غير متتبعة)

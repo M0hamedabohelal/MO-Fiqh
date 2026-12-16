@@ -342,6 +342,7 @@ const QuoteCard = ({ text, searchQuery, glossary = defaultGlossary }: QuoteCardP
                 className="btn btn-sm d-inline-flex align-items-center gap-1 px-2 py-1"
                 title={isExpanded ? 'طي المتن' : 'توسيع المتن'}
                 aria-label={isExpanded ? 'طي المتن (الترويسة)' : 'توسيع المتن (الترويسة)'}
+                aria-expanded={isExpanded}
                 style={{
                   background: 'transparent',
                   border: 'none',

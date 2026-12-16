@@ -4,6 +4,7 @@ import {
   noteDocPath,
   saveNoteToSubcollection,
   deleteNoteFromSubcollection,
+  deleteAllNotesFromSubcollection,
   fetchNotesFromSubcollection,
   migrateLegacyNotesToSubcollection,
 } from './index';
@@ -14,6 +15,9 @@ const mockSetDoc = vi.fn<(_ref: unknown, _payload: NoteDoc) => Promise<void>>(as
 const mockDeleteDoc = vi.fn(async () => {});
 const mockGetDocs = vi.fn();
 const mockCollection = vi.fn((_db, path) => ({ path }));
+const mockBatchDelete = vi.fn();
+const mockBatchCommit = vi.fn(async () => {});
+const mockWriteBatch = vi.fn(() => ({ delete: mockBatchDelete, commit: mockBatchCommit }));
 
 vi.mock('../../firebase/config', () => ({
   isFirebaseConfigured: true,
@@ -25,6 +29,7 @@ vi.mock('../../firebase/config', () => ({
       deleteDoc: mockDeleteDoc,
       getDocs: mockGetDocs,
       collection: mockCollection,
+      writeBatch: mockWriteBatch,
     },
   }),
 }));
@@ -65,6 +70,22 @@ describe('Notes Subcollection Service', () => {
 
     expect(mockDoc).toHaveBeenCalledWith({ __name: 'mock-db' }, 'users/user_1/notes/15');
     expect(mockDeleteDoc).toHaveBeenCalledTimes(1);
+  });
+
+  it('يحذف كل ملاحظات الحساب على دفعات', async () => {
+    mockGetDocs.mockResolvedValueOnce({ docs: [{ ref: 'note-1' }, { ref: 'note-2' }] });
+
+    await deleteAllNotesFromSubcollection('user_1');
+
+    expect(mockCollection).toHaveBeenCalledWith({ __name: 'mock-db' }, 'users/user_1/notes');
+    expect(mockBatchDelete.mock.calls.map(([ref]) => ref)).toEqual(['note-1', 'note-2']);
+    expect(mockBatchCommit).toHaveBeenCalledTimes(1);
+  });
+
+  it('يحصر نص الملاحظة في 3000 حرف', async () => {
+    await saveNoteToSubcollection('user_1', 10, 'ن'.repeat(3100));
+
+    expect(mockSetDoc.mock.calls[0]?.[1].text).toHaveLength(3000);
   });
 
   it('يجلب الملاحظات ويركبها في هيئة خريطة معرف -> نص', async () => {

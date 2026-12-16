@@ -122,25 +122,32 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['lessonId', 'text', 'updatedAt'])
         && (request.resource.data.lessonId is int || request.resource.data.lessonId is string)
         && request.resource.data.text is string
-        && request.resource.data.text.size() <= 20000
+        && request.resource.data.text.size() <= 3000
         && request.resource.data.updatedAt is number;
     }
 
-    // ─── إحصائيات المشاهدات: قراءة للجميع، وتحديث تراكمي للجميع (تتبع مجهول من trackLessonView) ───
-    // القيد يمنع العبث الواسع: الإنشاء بمفتاح واحد فقط، وكل تحديث يمس مفتاحًا واحدًا
-    // بالضبط (بلا حذف، ونمو مفتاح واحد كحد أقصى لكل كتابة). العميل الشرعي يكتب مفتاحًا
-    // واحدًا في كل مرة (increment) فيبقى متوافقًا، وأي كتابة تمس عدة عدادات دفعة واحدة تُرفض.
-    // ⚠️ لا تُشدَّد إلى «عدد مفاتيح ثابت»: أول مشاهدة لمسألة جديدة **تُضيف** مفتاحًا،
-    // فالتشديد يمنع احتساب أي مسألة تُضاف مستقبلًا (اختُبر عمليًا: 403).
-    // (متبقٍّ معلوم: قيمة المفتاح نفسه لا يمكن تقييدها بزيادة +1 لأن أسماء المفاتيح ديناميكية —
-    //  لذلك يقلّل العميل عدد الكتابات: كتابة واحدة لكل مسألة في الجلسة، انظر trackLessonView)
+    // ─── إحصائيات المشاهدات: قراءة للجميع، وتحديث تراكمي للمستخدمين المسجلين ───
+    // يسمح فقط بكتابة عداد درس واحد في كل مرة، وبإنشاء أولي بقيمة 1 أو زيادة ذرية بمقدار 1.
+    // لا يسمح بحذف المفاتيح أو تعديل حقول أخرى أو الكتابة من زائر.
+    function validViewCounterField(field) {
+      return field is string && field.matches('^lesson_[1-9][0-9]{0,5}$');
+    }
+
     match /stats/views {
       allow read: if true;
-      allow create: if isSignedIn() && request.resource.data.keys().size() == 1;
+      allow create: if isSignedIn()
+        && request.resource.data.keys().size() == 1
+        && validViewCounterField(request.resource.data.keys().toList()[0])
+        && request.resource.data[request.resource.data.keys().toList()[0]] is int
+        && request.resource.data[request.resource.data.keys().toList()[0]] == 1;
       allow update: if isSignedIn()
-        && request.resource.data.diff(resource.data).removedKeys().size() == 0
         && request.resource.data.diff(resource.data).affectedKeys().size() == 1
-        && request.resource.data.keys().size() <= resource.data.keys().size() + 1;
+        && validViewCounterField(request.resource.data.diff(resource.data).affectedKeys().toList()[0])
+        && request.resource.data.diff(resource.data).removedKeys().size() == 0
+        && request.resource.data[request.resource.data.diff(resource.data).affectedKeys().toList()[0]] is int
+        && request.resource.data[request.resource.data.diff(resource.data).affectedKeys().toList()[0]]
+          == resource.data.get(request.resource.data.diff(resource.data).affectedKeys().toList()[0], 0) + 1
+        && request.resource.data.keys().size() <= 1000;
       allow delete: if isAdmin();
     }
 

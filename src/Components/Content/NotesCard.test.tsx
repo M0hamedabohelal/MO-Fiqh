@@ -29,9 +29,10 @@ describe('NotesCard Component', () => {
     expect(screen.getByRole('button', { name: /حفظ الملاحظات/i })).toBeTruthy();
   });
 
-  it('تعديل النص والضغط على حفظ يستدعي onSave ويُظهر حالة النجاح', async () => {
+  it('لا يعرض النجاح إلا بعد اكتمال onSave', async () => {
     vi.useFakeTimers();
-    const onSave = vi.fn();
+    let resolveSave!: () => void;
+    const onSave = vi.fn(() => new Promise<void>((resolve) => { resolveSave = resolve; }));
     render(
       <NotesCard
         lessonId={42}
@@ -45,9 +46,13 @@ describe('NotesCard Component', () => {
     fireEvent.change(textarea, { target: { value: 'فائدة فقهية جديدة ومهمة' } });
 
     const saveButton = screen.getByRole('button', { name: /حفظ الملاحظات/i });
-    fireEvent.click(saveButton);
+    await act(async () => { fireEvent.click(saveButton); });
 
     expect(onSave).toHaveBeenCalledWith(42, 'فائدة فقهية جديدة ومهمة');
+    expect(screen.getByRole('button', { name: /جارٍ الحفظ/ })).toBeTruthy();
+    expect(screen.queryByText('تم الحفظ بنجاح ✓')).toBeNull();
+
+    await act(async () => { resolveSave(); });
     expect(screen.getByText('تم الحفظ بنجاح ✓')).toBeTruthy();
 
     act(() => {
@@ -56,6 +61,18 @@ describe('NotesCard Component', () => {
 
     expect(screen.queryByText('تم الحفظ بنجاح ✓')).toBeNull();
     vi.useRealTimers();
+  });
+
+  it('يعرض فشل التخزين السحابي ويحتفظ بالنص لإعادة المحاولة', async () => {
+    const onSave = vi.fn().mockRejectedValue(new Error('permission-denied'));
+    render(<NotesCard lessonId={8} onSave={onSave} />);
+
+    const textarea = screen.getByRole('textbox', { name: /ملاحظاتك حول هذه المسألة/i }) as HTMLTextAreaElement;
+    fireEvent.change(textarea, { target: { value: 'مسودة تبقى بعد الفشل' } });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /حفظ الملاحظات/i })); });
+
+    expect(screen.getByRole('alert').textContent).toContain('تعذّر حفظ الملاحظة سحابيًا');
+    expect(textarea.value).toBe('مسودة تبقى بعد الفشل');
   });
 
   it('تصدير PDF وملاحظة فارغة يُظهر تنبيه تحذيري داخلي', () => {

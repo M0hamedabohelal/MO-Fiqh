@@ -8,13 +8,14 @@ interface NotesCardProps {
   bookName?: string;
   chapterName?: string;
   note?: string;
-  onSave: (lessonId: number | string, text: string) => void;
+  onSave: (lessonId: number | string, text: string) => void | Promise<void>;
 }
 
 const NotesCard = ({ lessonId, lessonTitle, bookName, chapterName, note, onSave }: NotesCardProps) => {
   const [text, setText] = useState(note || '');
   const [prevSnapshot, setPrevSnapshot] = useState<{ lessonId: number | string; note: string }>({ lessonId, note: note || '' });
   const [saved, setSaved] = useState(false);
+  const [saving, setSaving] = useState(false);
   // تنبيه داخلي بدل alert() — يظهر داخل البطاقة ويختفي تلقائيًا
   const [notice, setNotice] = useState<string | null>(null);
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -34,10 +35,20 @@ const NotesCard = ({ lessonId, lessonTitle, bookName, chapterName, note, onSave 
     setText(note || '');
   }
 
-  const handleSave = () => {
-    onSave(lessonId, text);
-    setSaved(true);
-    setTimeout(() => setSaved(false), 2000);
+  const handleSave = async () => {
+    if (saving) return;
+    setSaving(true);
+    setSaved(false);
+    setNotice(null);
+    try {
+      await onSave(lessonId, text);
+      setSaved(true);
+      setTimeout(() => setSaved(false), 2000);
+    } catch {
+      flashNotice('تعذّر حفظ الملاحظة سحابيًا. بقي النص على هذا الجهاز؛ تحقق من الاتصال ثم أعد المحاولة.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   const handleExportPDF = () => {
@@ -148,6 +159,7 @@ const NotesCard = ({ lessonId, lessonTitle, bookName, chapterName, note, onSave 
         rows={4} 
         placeholder="اكتب فوائدك وملاحظاتك حول هذه المسألة هنا لتحتفظ بها..."
         aria-label="ملاحظاتك حول هذه المسألة"
+        maxLength={3000}
         value={text}
         onChange={(e) => setText(e.target.value)}
         style={{ 
@@ -163,6 +175,7 @@ const NotesCard = ({ lessonId, lessonTitle, bookName, chapterName, note, onSave 
       
       <button 
         onClick={handleSave} 
+        disabled={saving}
         className="btn w-100 p-2 shadow-sm d-flex align-items-center justify-content-center" 
         style={{ 
           backgroundColor: saved ? '#27ae60' : 'var(--accent-color)', 
@@ -172,7 +185,7 @@ const NotesCard = ({ lessonId, lessonTitle, bookName, chapterName, note, onSave 
           transition: 'all 0.3s ease'
         }}
       >
-        {saved ? 'تم الحفظ بنجاح ✓' : <><FiSave className="ms-2" /> حفظ الملاحظات</>}
+        {saving ? 'جارٍ الحفظ...' : saved ? 'تم الحفظ بنجاح ✓' : <><FiSave className="ms-2" /> حفظ الملاحظات</>}
       </button>
     </motion.div>
   );

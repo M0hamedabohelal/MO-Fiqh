@@ -50,6 +50,11 @@ vi.mock('../../firebase/config', () => ({
   getFirestore: vi.fn(async () => ({ db: {} })),
 }));
 
+const mockDeleteAllNotes = vi.fn<(_uid: string) => Promise<void>>(async () => {});
+vi.mock('../../features/notes', () => ({
+  deleteAllNotesFromSubcollection: (uid: string) => mockDeleteAllNotes(uid),
+}));
+
 vi.mock('firebase/firestore', () => ({
   deleteDoc: vi.fn(async () => {}),
   doc: vi.fn((_db, path) => ({ path })),
@@ -207,6 +212,7 @@ describe('SettingsView Component', () => {
     });
 
     expect(syncSpy).toHaveBeenCalledWith('user_123', true);
+    expect(mockDeleteAllNotes).toHaveBeenCalledWith('user_123');
     expect(await screen.findByText(/تم مسح بياناتك السحابية بنجاح/)).toBeTruthy();
   });
 

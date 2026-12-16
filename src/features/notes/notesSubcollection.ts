@@ -41,7 +41,7 @@ export async function saveNoteToSubcollection(
 
   const payload: NoteDoc = {
     lessonId,
-    text: trimmed.slice(0, 20000),
+    text: trimmed.slice(0, 3000),
     updatedAt: Date.now(),
   };
 
@@ -59,6 +59,19 @@ export async function deleteNoteFromSubcollection(
   const { db, fs } = await getDb();
   const ref = fs.doc(db, noteDocPath(uid, lessonId));
   await fs.deleteDoc(ref);
+}
+
+/** Delete every note document owned by this account, in Firestore-sized batches. */
+export async function deleteAllNotesFromSubcollection(uid: string): Promise<void> {
+  if (!uid) return;
+  const { db, fs } = await getDb();
+  const notes = await fs.getDocs(fs.collection(db, `users/${uid}/notes`));
+
+  for (let start = 0; start < notes.docs.length; start += 450) {
+    const batch = fs.writeBatch(db);
+    notes.docs.slice(start, start + 450).forEach((note) => batch.delete(note.ref));
+    await batch.commit();
+  }
 }
 
 /**

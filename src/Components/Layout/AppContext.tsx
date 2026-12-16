@@ -50,7 +50,7 @@ export interface LibraryContextValue {
   toggleBookmark: (lessonId: string | number) => void;
   toggleReadLesson: (lessonId: string | number) => void;
   toggleStopMark: (lesson: Lesson) => void;
-  saveNoteForLesson: (lessonId: string | number, text: string) => void;
+  saveNoteForLesson: (lessonId: string | number, text: string) => Promise<void>;
   deleteHighlight: (highlightId: string | number) => void;
   updateHighlightColor?: (highlightId: string | number, color: string) => void;
   createHighlightFromSelection: (text: string) => void;

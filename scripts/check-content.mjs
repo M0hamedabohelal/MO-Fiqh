@@ -31,6 +31,10 @@ const bundledCount = (bundled || []).length;
 
 if (!apiKey || !projectId) {
   console.log(`ℹ️  تخطي فحص المحتوى: لا مفاتيح Firebase في .env.local (اللقطة: ${bundledCount} مسألة).`);
+  if (strict) {
+    console.error('❌ الفحص الصارم يحتاج مفاتيح Firebase للوصول إلى مصدر المحتوى.');
+    process.exit(1);
+  }
   process.exit(0);
 }
 
@@ -56,6 +60,10 @@ try {
   liveIds = await fetchLiveIds();
 } catch (err) {
   console.log(`ℹ️  تخطي فحص المحتوى: تعذّر الوصول إلى Firestore (${err.message}).`);
+  if (strict) {
+    console.error('❌ الفحص الصارم لم يتمكن من التحقق من مصدر المحتوى.');
+    process.exit(1);
+  }
   process.exit(0);
 }
 

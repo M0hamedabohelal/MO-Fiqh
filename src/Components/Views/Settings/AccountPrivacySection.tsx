@@ -14,6 +14,7 @@ import { SettingsSection, FeedbackAlert } from './SettingsSection';
 import type { FeedbackMessage } from './types';
 import { safeRemove } from '../../../utils/safeStorage';
 import { setSyncDisabled, requestLibraryResync } from '../../../utils/librarySync';
+import { deleteAllNotesFromSubcollection } from '../../../features/notes';
 
 interface AccountPrivacySectionProps {
   isOpen: boolean;
@@ -47,6 +48,7 @@ export const AccountPrivacySection = ({
       const { db } = await getFirestore();
       // لا نبتلع فشل الحذف: إعلان النجاح مع بقاء البيانات خطر خصوصية مباشر.
       await Promise.all([
+        deleteAllNotesFromSubcollection(user.uid),
         fs.deleteDoc(fs.doc(db, `users/${user.uid}/data/library`)),
         fs.deleteDoc(fs.doc(db, `users/${user.uid}/data/announcementReads`)),
       ]);
@@ -202,7 +204,7 @@ export const AccountPrivacySection = ({
                 هل ترغب فعلاً في حذف بياناتك من خوادم السحابة؟
               </div>
               <div className={styles.confirmDesc}>
-                سيتم مسح المفضلة والملاحظات والفوائد وقراءات الإشعارات من السحابة نهائيًا وإيقاف
+                سيتم مسح المفضلة والملاحظات والفوائد وقراءات الإعلانات من السحابة نهائيًا وإيقاف
                 المزامنة لحسابك. لن يتم حذف أي بيانات من هذا الجهاز وستظل متاحة محليًا.
               </div>
               <div className={styles.confirmActions}>

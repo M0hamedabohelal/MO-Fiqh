@@ -274,6 +274,7 @@ const AudioCard = ({
               style={{ borderRadius: '8px', minWidth: '46px', fontWeight: 'bold', fontSize: '0.78rem' }}
               onClick={() => handleRateChange(r)}
               aria-pressed={rate === r}
+              aria-label={`سرعة التشغيل ${r}x`}
             >
               {r}x
             </button>
@@ -304,6 +305,7 @@ const AudioCard = ({
               style={{ borderRadius: '8px', fontWeight: 'bold' }}
               onClick={handleDownload}
               disabled={downloading}
+              aria-label={downloading ? 'جارٍ تنزيل الصوت للاستماع دون اتصال' : 'تنزيل الصوت للاستماع دون اتصال'}
               title="حفظ الصوت في المتصفح للاستماع بدون إنترنت"
             >
               {downloading ? <FiLoader size={14} className="spinner-border spinner-border-sm" /> : <FiDownload size={14} />}

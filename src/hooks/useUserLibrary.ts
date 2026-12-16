@@ -255,7 +255,7 @@ export function useUserLibrary() {
     }));
   }, [update]);
 
-  const saveNoteForLesson = useCallback((lessonId: string | number, text: string) => {
+  const saveNoteForLesson = useCallback(async (lessonId: string | number, text: string): Promise<void> => {
     const id = String(lessonId);
     // حد أقصى لطول الملاحظة الواحدة (3,000 حرف) لحماية حجم المستند في السحابة من تجاوز سقف 1MiB
     const sanitizedText = text.length > 3_000 ? text.slice(0, 3_000) : text;
@@ -268,9 +268,7 @@ export function useUserLibrary() {
       else delete notes[id];
       return { ...current, notes };
     });
-    if (uid) {
-      void saveNoteToSubcollection(uid, id, sanitizedText);
-    }
+    if (uid) await saveNoteToSubcollection(uid, id, sanitizedText);
   }, [update, nudgeLogin, uid]);
 
   // استعادة من ملف نسخة احتياطية — دمج محلي فقط

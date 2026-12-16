@@ -98,6 +98,45 @@ describe.runIf(isEmulatorRunning)('Firestore Security Rules — Emulator Live Su
 
     await assertFails(myLibrary.set(payloadWithInvalidKey));
   });
+
+  it('عداد المشاهدات: ينشئ عدادًا صالحًا ويقبل زيادة واحدة فقط', async () => {
+    const userDb = testEnv.authenticatedContext('viewer_1').firestore();
+    const views = userDb.collection('stats').doc('views');
+
+    await assertSucceeds(views.set({ lesson_4: 1 }, { merge: true }));
+    await assertSucceeds(views.update({ lesson_4: 2 }));
+    await assertSucceeds(views.update({ lesson_90: 1 }));
+  });
+
+  it('عداد المشاهدات: يرفض المفاتيح والقيم والقفزات والكتابة المجهولة', async () => {
+    const userDb = testEnv.authenticatedContext('viewer_2').firestore();
+    const views = userDb.collection('stats').doc('views');
+
+    await assertFails(views.set({ arbitrary: 1 }, { merge: true }));
+    await assertFails(views.set({ lesson_0: 1 }, { merge: true }));
+    await assertFails(views.set({ lesson_4: 2 }, { merge: true }));
+    await assertFails(views.set({ lesson_4: '1' }, { merge: true }));
+
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await context.firestore().collection('stats').doc('views').set({ lesson_4: 1 });
+    });
+
+    await assertFails(views.update({ lesson_4: 3 }));
+    await assertFails(views.update({ lesson_4: 2, lesson_5: 1 }));
+    await assertFails(testEnv.unauthenticatedContext().firestore().collection('stats').doc('views').update({ lesson_4: 2 }));
+  });
+
+  it('الملاحظات الموسعة: يتيح للمالك الكتابة والقراءة والحذف ضمن حد 3000 حرف', async () => {
+    const userDb = testEnv.authenticatedContext('notes_owner').firestore();
+    const note = userDb.collection('users').doc('notes_owner').collection('notes').doc('42');
+
+    await assertSucceeds(note.set({ lessonId: 42, text: 'ملاحظة', updatedAt: Date.now() }));
+    await assertSucceeds(note.get());
+    await assertFails(note.set({ lessonId: 42, text: 'ن'.repeat(3001), updatedAt: Date.now() }));
+    await assertFails(testEnv.authenticatedContext('other_user').firestore()
+      .collection('users').doc('notes_owner').collection('notes').doc('42').delete());
+    await assertSucceeds(note.delete());
+  });
 });
 
 // اختبار احتياطي عند عدم تشغيل المحاكي لتوضيح الحالة

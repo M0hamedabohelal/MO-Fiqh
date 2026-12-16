@@ -38,12 +38,15 @@ describe('ExplanationCard Component', () => {
     const expandBtn = screen.getByRole('button', { name: /عرض الشرح كاملاً/i });
     expect(expandBtn).toBeTruthy();
     expect(expandBtn.getAttribute('aria-expanded')).toBe('false');
+    const headerToggle = screen.getByRole('button', { name: 'توسيع الشرح (الترويسة)' });
+    expect(headerToggle.getAttribute('aria-expanded')).toBe('false');
 
     const hapticSpy = vi.spyOn(haptics, 'triggerHaptic');
     fireEvent.click(expandBtn);
 
     expect(hapticSpy).toHaveBeenCalledWith('selection');
     expect(screen.getByRole('button', { name: /طي شرح الشيخ/i })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'طي الشرح (الترويسة)' }).getAttribute('aria-expanded')).toBe('true');
   });
 
   it('يفتح الشرح الطويل تلقائياً إذا كان هناك استعلام بحث يطابق جزءاً من الشرح', () => {

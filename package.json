@@ -16,7 +16,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:rules": "vitest run src/firebase/rules.test.ts",
-    "test:rules:emulator": "npx --yes firebase-tools@15 emulators:exec --only firestore \"npm run test:rules\"",
+    "test:rules:emulator": "npm exec --yes --package=firebase-tools@15 -- firebase emulators:exec --project=fqh-rules-test --only firestore \"npm run test:rules\"",
     "backup": "node scripts/backup-firestore.mjs",
     "check:backup-key": "node scripts/check-backup-key.mjs",
     "restore": "node scripts/restore-firestore.mjs",
@@ -77,6 +77,10 @@
   },
   "overrides": {
     "@grpc/grpc-js": "^1.14.6",
-    "re2js": "^2.8.8"
+    "minimatch": "^11.0.13",
+    "re2js": "^2.8.8",
+    "workbox-build": {
+      "glob": "^14.0.6"
+    }
   }
 }
