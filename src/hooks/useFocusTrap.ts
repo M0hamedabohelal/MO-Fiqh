@@ -1,5 +1,5 @@
 // حبس التركيز داخل الموودال + إغلاق بـ Escape — تحسين إتاحة وصول خفيف بدون اعتماديات
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import type { RefObject } from 'react';
 
 export function useFocusTrap(
@@ -11,7 +11,7 @@ export function useFocusTrap(
   const onEscapeRef = useRef(onEscape);
   useEffect(() => { onEscapeRef.current = onEscape; }, [onEscape]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!active) return;
     const el = containerRef.current;
     if (!el) return;
