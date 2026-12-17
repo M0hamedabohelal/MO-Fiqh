@@ -118,4 +118,13 @@ describe('HighlightsView Component', () => {
     fireEvent.click(lessonLink);
     expect(mockOpenLessonById).toHaveBeenCalledWith(1);
   });
+
+  it('يربط لون النص في الفلتر المحدد بتوكن primary المقروء', () => {
+    mockHighlights = [...sampleHighlights];
+    render(<HighlightsView />);
+
+    const colorFilter = screen.getByRole('button', { name: /كل الألوان \(1\)/i });
+    expect(colorFilter.getAttribute('style')).toContain('background-color: var(--primary-color)');
+    expect(colorFilter.getAttribute('style')).toContain('color: var(--text-on-primary)');
+  });
 });

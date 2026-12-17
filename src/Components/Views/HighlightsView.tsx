@@ -191,7 +191,7 @@ const HighlightsView = () => {
                       fontSize: '0.8rem',
                       fontWeight: selectedBook === 'all' ? 700 : 500,
                       backgroundColor: selectedBook === 'all' ? 'var(--primary-color)' : 'transparent',
-                      color: selectedBook === 'all' ? '#ffffff' : 'var(--text-main)',
+                      color: selectedBook === 'all' ? 'var(--text-on-primary)' : 'var(--text-main)',
                       whiteSpace: 'nowrap',
                     }}
                     onClick={() => setSelectedBook('all')}
@@ -208,7 +208,7 @@ const HighlightsView = () => {
                         fontSize: '0.8rem',
                         fontWeight: selectedBook === b.name ? 700 : 500,
                         backgroundColor: selectedBook === b.name ? 'var(--primary-color)' : 'transparent',
-                        color: selectedBook === b.name ? '#ffffff' : 'var(--text-main)',
+                        color: selectedBook === b.name ? 'var(--text-on-primary)' : 'var(--text-main)',
                         whiteSpace: 'nowrap',
                       }}
                       onClick={() => setSelectedBook(b.name)}
@@ -232,7 +232,7 @@ const HighlightsView = () => {
                     fontSize: '0.8rem',
                     fontWeight: selectedColor === 'all' ? 700 : 500,
                     backgroundColor: selectedColor === 'all' ? 'var(--primary-color)' : 'transparent',
-                    color: selectedColor === 'all' ? '#ffffff' : 'var(--text-main)',
+                    color: selectedColor === 'all' ? 'var(--text-on-primary)' : 'var(--text-main)',
                     whiteSpace: 'nowrap',
                   }}
                   onClick={() => setSelectedColor('all')}
@@ -249,7 +249,7 @@ const HighlightsView = () => {
                       fontSize: '0.8rem',
                       fontWeight: selectedColor === c.key ? 700 : 500,
                       backgroundColor: selectedColor === c.key ? 'var(--primary-color)' : 'transparent',
-                      color: selectedColor === c.key ? '#ffffff' : 'var(--text-main)',
+                      color: selectedColor === c.key ? 'var(--text-on-primary)' : 'var(--text-main)',
                       whiteSpace: 'nowrap',
                     }}
                     onClick={() => setSelectedColor(c.key)}

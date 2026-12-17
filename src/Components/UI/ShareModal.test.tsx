@@ -41,6 +41,16 @@ describe('ShareModal', () => {
     expect(screen.getByText(/نشر على منصة إكس/i)).toBeDefined();
   });
 
+  it('يستخدم توكنات التباين في زر واتساب مع إبقاء حد العلامة الخضراء', () => {
+    render(<ShareModal {...defaultProps} />);
+    const whatsappBtn = screen.getByText(/مشاركة عبر واتساب/i).closest('button')!;
+    const style = whatsappBtn.getAttribute('style') ?? '';
+
+    expect(style).toContain('background-color: var(--primary-color)');
+    expect(style).toContain('color: var(--text-on-primary)');
+    expect(style).toContain('border: 2px solid rgb(37, 211, 102)');
+  });
+
   it('calls onClose when close button is clicked', () => {
     render(<ShareModal {...defaultProps} />);
     const closeBtn = screen.getByRole('button', { name: /إغلاق/i });

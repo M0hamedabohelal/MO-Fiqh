@@ -1661,6 +1661,15 @@ button:active:not(:disabled),
   transform: translateY(-1px);
 }
 
+/* حالة التركيز تستخدم نفس زوج الألوان المقروء في hover/active، مع إبقاء
+   حلقة التركيز الواضحة الخاصة بزرار keyboard focus في الأسفل. */
+.reading-top-nav .nav-top-btn:focus-visible:not(:disabled) {
+  background-color: var(--primary-color) !important;
+  border-color: var(--primary-color) !important;
+  color: var(--text-on-primary) !important;
+  box-shadow: 0 0 0 3px var(--card-bg), 0 0 0 6px var(--accent-color) !important;
+}
+
 .reading-top-nav .nav-top-btn:hover:not(:disabled) .nav-top-label,
 .reading-top-nav .nav-top-btn:active:not(:disabled) .nav-top-label,
 .reading-top-nav .nav-top-btn:focus-visible .nav-top-label {
@@ -1671,7 +1680,7 @@ button:active:not(:disabled),
 .reading-top-nav .nav-top-btn:active:not(:disabled) .nav-top-preview,
 .reading-top-nav .nav-top-btn:focus-visible .nav-top-preview {
   color: var(--text-on-primary) !important;
-  opacity: 0.9 !important;
+  opacity: 1 !important;
 }
 
 .reading-top-nav .nav-top-btn:hover:not(:disabled) svg,
@@ -2058,7 +2067,7 @@ button:active:not(:disabled),
   border-radius: 999px;
   padding: 0.45rem 1.05rem;
   background: var(--accent-color);
-  color: #1d1d1d;
+  color: var(--text-on-accent);
   font-weight: 700;
   font-size: 0.84rem;
   font-family: 'Tajawal', sans-serif;
@@ -2235,7 +2244,7 @@ button:active:not(:disabled),
   border-radius: 999px;
   padding: 0.42rem 0.9rem;
   background: var(--accent-color);
-  color: #1d1d1d;
+  color: var(--text-on-accent);
   font-weight: 700;
   font-size: 0.8rem;
   font-family: 'Tajawal', sans-serif;

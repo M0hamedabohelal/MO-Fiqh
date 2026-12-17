@@ -162,4 +162,12 @@ describe('LessonsView Component', () => {
     expect(screen.getByText('المسألة الأولى: أحكام المياه')).toBeTruthy();
     expect(screen.queryByText('المسألة الثانية: الماء النجس')).toBeNull();
   });
+
+  it('يستخدم توكن foreground المتوافق مع primary للفلاتر المحددة', () => {
+    render(<LessonsView />);
+
+    const allButton = screen.getByRole('button', { name: /الكل/i });
+    expect(allButton.getAttribute('style')).toContain('background-color: var(--primary-color)');
+    expect(allButton.getAttribute('style')).toContain('color: var(--text-on-primary)');
+  });
 });

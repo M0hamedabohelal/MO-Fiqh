@@ -156,11 +156,11 @@ const ShareModal = ({
                 onClick={handleWhatsAppShare}
                 className="btn d-flex align-items-center justify-content-between p-2 px-3 shadow-sm"
                 style={{
-                  backgroundColor: '#25D366',
-                  color: '#fff',
+                  backgroundColor: 'var(--primary-color)',
+                  color: 'var(--text-on-primary)',
                   borderRadius: '12px',
                   fontWeight: 600,
-                  border: 'none',
+                  border: '2px solid #25D366',
                   transition: 'all 0.2s ease',
                 }}
               >
@@ -168,7 +168,12 @@ const ShareModal = ({
                   <FaWhatsapp size={20} />
                   <span>مشاركة عبر واتساب (WhatsApp)</span>
                 </span>
-                <span className="badge bg-white bg-opacity-25 small">إرسال ↗</span>
+                <span
+                  className="badge small"
+                  style={{ backgroundColor: 'var(--badge-bg)', color: 'var(--text-main)' }}
+                >
+                  إرسال ↗
+                </span>
               </button>
 
               {/* تليجرام */}
