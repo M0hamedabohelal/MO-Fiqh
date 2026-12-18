@@ -11,7 +11,7 @@ import { DeveloperContactSection } from './Settings/DeveloperContactSection';
 
 // شاشة الإعدادات وحول المنصة (معمارية مجزأة لمكونات قابلة للصيانة السلسة)
 const SettingsView = () => {
-  const { user, setCurrentView, reloadFromCloud, lessonsCount, appVersion, isAdminUser } = useApp();
+  const { user, setCurrentView, reloadFromCloud, lessonsCount, appVersion, isAdminUser, librarySyncStatus } = useApp();
 
   // حالات فتح/طي مجموعات الأكورديون الأربعة (جميع المجموعات مغلقة افتراضيًا لتصفح هادئ وسريع)
   const [openSections, setOpenSections] = useState({
@@ -101,6 +101,7 @@ const SettingsView = () => {
           isOpen={openSections.account}
           onToggle={() => toggleSection('account')}
           user={user}
+          syncStatus={librarySyncStatus}
           isSyncPausedState={isSyncPausedState}
           onOpenAchievements={onOpenAchievements}
         />

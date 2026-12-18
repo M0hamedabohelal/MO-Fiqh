@@ -15,12 +15,14 @@ import type { FeedbackMessage } from './types';
 import { safeRemove } from '../../../utils/safeStorage';
 import { setSyncDisabled, requestLibraryResync } from '../../../utils/librarySync';
 import { deleteAllNotesFromSubcollection } from '../../../features/notes';
+import type { LibrarySyncStatus } from '../../../hooks/useLibrarySync';
 
 interface AccountPrivacySectionProps {
   isOpen: boolean;
   onToggle: () => void;
   user: { uid: string; email?: string | null; displayName?: string | null } | null;
   isSyncPausedState: boolean;
+  syncStatus?: LibrarySyncStatus;
   onOpenAchievements: () => void;
 }
 
@@ -29,11 +31,18 @@ export const AccountPrivacySection = ({
   onToggle,
   user,
   isSyncPausedState,
+  syncStatus,
   onOpenAchievements,
 }: AccountPrivacySectionProps) => {
   const [showClearConfirm, setShowClearConfirm] = useState(false);
   const [clearingCloud, setClearingCloud] = useState(false);
   const [cloudFeedback, setCloudFeedback] = useState<FeedbackMessage | null>(null);
+  const state = isSyncPausedState ? 'paused' : syncStatus?.state ?? 'waiting';
+  const statusLabel = {
+    local: 'حفظ محلي', paused: 'المزامنة متوقفة', waiting: 'بانتظار تأكيد المزامنة',
+    syncing: 'جارٍ حفظ التغييرات سحابيًا', synced: 'متزامن سحابيًا',
+    offline: 'بلا اتصال — لم تُؤكّد المزامنة', error: 'تعذّرت المزامنة — لم يُؤكّد الحفظ',
+  }[state];
 
   const handleClearCloudData = async (): Promise<void> => {
     if (!user || clearingCloud) return;
@@ -94,8 +103,8 @@ export const AccountPrivacySection = ({
               المزامنة متوقفة
             </span>
           ) : (
-            <span className={`${styles.statusChip} ${styles.statusSuccess}`}>
-              <FiCheck size={14} /> متزامن سحابيًا
+            <span className={`${styles.statusChip} ${state === 'synced' ? styles.statusSuccess : styles.statusWarning}`} role="status">
+              {state === 'synced' && <FiCheck size={14} />} {statusLabel}
             </span>
           )
         ) : (
@@ -158,8 +167,8 @@ export const AccountPrivacySection = ({
                 المزامنة متوقفة مؤقتًا
               </span>
             ) : (
-              <span className={`${styles.statusChip} ${styles.statusSuccess}`}>
-                <FiCheck size={14} /> المزامنة السحابية نشطة
+              <span className={`${styles.statusChip} ${state === 'synced' ? styles.statusSuccess : styles.statusWarning}`} role="status">
+                {state === 'synced' && <FiCheck size={14} />} {statusLabel}
               </span>
             )}
           </div>
@@ -173,6 +182,9 @@ export const AccountPrivacySection = ({
             المفضلة والملاحظات والفوائد يتم حفظها محليًا على هذا الجهاز ومزامنتها سحابيًا تلقائيًا.
           </p>
 
+          {syncStatus?.lastSuccessAt && (
+            <p className={styles.cardDesc}>آخر تأكيد للمزامنة: {new Date(syncStatus.lastSuccessAt).toLocaleString('ar')}</p>
+          )}
           <div className={styles.actionRow}>
             {isSyncPausedState ? (
               <button

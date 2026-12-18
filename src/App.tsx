@@ -81,7 +81,7 @@ function App() {
   const appVersion = useAppVersion();
 
   // ─── المكتبة الشخصية ───
-  const { bookmarks, highlights, notes, readLessons, toggleBookmark, addHighlight, deleteHighlight, updateHighlightColor, saveNoteForLesson, toggleReadLesson, restoreLibrary, applyMergedLibrary, isDataLoaded } = useUserLibrary();
+  const { bookmarks, highlights, notes, readLessons, toggleBookmark, addHighlight, deleteHighlight, updateHighlightColor, saveNoteForLesson, toggleReadLesson, restoreLibrary, applyMergedLibrary, isDataLoaded, storageFailed } = useUserLibrary();
   const { stopMarks, stopMarksReady, toggleStopMark, restoreStopMarks, applyMergedStopMarks } = useStopMarks();
 
   // ─── التوجيه الهاشي ───
@@ -118,7 +118,7 @@ function App() {
 
   // ─── مزامنة المكتبة بين الأجهزة (لا تفعل شيئًا بلا حساب) ───
   // تُستدعى بعد تعريف theme والكتابات المحلية، وقبل أي استخدام للسياق.
-  useLibrarySync({
+  const librarySyncStatus = useLibrarySync({
     ready: isDataLoaded && stopMarksReady,
     data: { bookmarks, highlights, notes, readLessons, stopMarks, theme },
     onMerged: (merged) => {
@@ -351,6 +351,7 @@ function App() {
   // قيمة السياق المشتركة — النوع الصارم يمنع نسيان أي حقل.
   // مُحسّنة بـ useMemo حتى لا يُعاد رسم كل مستهلكي useApp عند أي تغيّر لا يمسّهم.
   const layoutProps: AppContextValue = useMemo(() => ({
+    librarySyncStatus,
     currentView, currentIndex, currentLesson, lessons,
     user, isAdminUser,
     theme, setTheme: changeTheme, fontSize, setFontSize,
@@ -379,6 +380,7 @@ function App() {
     setAdminEditLessonId,
     openAdminEditLesson,
   }), [
+    librarySyncStatus,
     currentView, currentIndex, currentLesson, lessons,
     user, isAdminUser,
     theme, changeTheme, fontSize,
@@ -404,6 +406,11 @@ function App() {
 
   return (
     <div className="container-fluid p-0 position-relative" style={{ maxWidth: '100vw' }}>
+      {storageFailed && (
+        <div className="alert alert-danger mb-0" role="alert">
+          تعذّر حفظ بيانات المكتبة على الجهاز. التغييرات في الذاكرة فقط؛ انسخ الملاحظات أو صدّرها قبل إعادة التحميل وأعد محاولة الحفظ.
+        </div>
+      )}
       <SplashScreen visible={showSplash} progress={splashProgress} statusText={splashStatus} />
 
       {/* إشعار نشر نسخة جديدة — عبر Service Worker مع استمرار الفحص الاحتياطي */}

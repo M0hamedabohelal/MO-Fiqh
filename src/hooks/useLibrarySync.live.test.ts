@@ -78,6 +78,16 @@ describe('useLibrarySync — مزامنة حيّة', () => {
     listenerCount = 0;
   });
 
+  it('لا يعرض متزامنًا سحابيًا قبل تأكيد الخادم ثم يعرضه بعد تأكيد الكتابة', async () => {
+    const { result } = renderHook(() => useLibrarySync({ ready: true, data: baseData(), onMerged: vi.fn() }));
+    await waitFor(() => expect(snapshotCb).toBeTruthy(), { timeout: 3000 });
+    await act(async () => { snapshotCb?.(snap({}, true)); });
+    expect(result.current.state).not.toBe('synced');
+    await act(async () => { snapshotCb?.(snap({}, false)); });
+    await waitFor(() => expect(result.current.state).toBe('synced'));
+    expect(result.current.lastSuccessAt).toEqual(expect.any(Number));
+  });
+
   afterEach(() => { vi.clearAllMocks(); });
 
   // لا يدفع الخطاف قبل لقطة خادمية (حتى لا يمحو مكتبة السحابة)؛
