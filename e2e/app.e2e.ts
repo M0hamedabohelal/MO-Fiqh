@@ -92,18 +92,20 @@ async function seedStickyLessonsCache(target: Page | import('@playwright/test').
   }, { key: LESSONS_CACHE_KEY, lessons: lessonsData });
 }
 
-// تثبيت Sticky Cache على كل سياق اختباري تلقائياً
+// المسارات الحتمية تستخدم كاشًا مزروعًا؛ اختبارات البداية الباردة تنشئ سياقًا جديدًا
+// مباشرةً من browser حتى لا ترث هذه البذرة.
 test.beforeEach(async ({ context }) => {
   await seedStickyLessonsCache(context);
 });
 
-/** يجمع أخطاء الكونسول الحقيقية. أخطاء الشبكة العابرة واستنفاد الحصة (429 / quota) تُتجاهل،
+/** يجمع أخطاء الكونسول الحقيقية. الأخطاء المتوقعة تُسمح لكل اختبار يحاكي سببها صراحةً،
  *  وعطل Firestore الداخلي المعروف (ca9/b815) يُسجَّل كتعليق مرئي في التقرير
  *  لا كفشل — لأنه متقطّع (0/12 في المسابر) فيُفشل البوابة عشوائيًا. */
-function collectErrors(page: Page): string[] {
+function collectErrors(page: Page, allowedPatterns: RegExp[] = []): string[] {
   const errors: string[] = [];
-  const benign = /ERR_ABORTED|net::ERR_FAILED|Failed to fetch|the server responded with a status of 4\d\d|requestStorageAccess|unsupported MIME type|recaptcha|RESOURCE_EXHAUSTED|Quota exceeded|quota|@firebase\/firestore|Could not reach Cloud Firestore backend|FirebaseError|appData\.(lessonsListener|reloadFromCloud)/i;
+  const benign = /ERR_ABORTED|requestStorageAccess|unsupported MIME type/i;
   const firestoreGlitch = /INTERNAL (ASSERTION|UNHANDLED)/i;
+  const isAllowed = (text: string): boolean => benign.test(text) || allowedPatterns.some((pattern) => pattern.test(text));
 
   page.on('pageerror', (err) => errors.push(`pageerror: ${err.message}`));
   page.on('console', (msg: ConsoleMessage) => {
@@ -114,7 +116,7 @@ function collectErrors(page: Page): string[] {
       if (!seen) test.info().annotations.push({ type: 'firestore-glitch', description: text.slice(0, 300) });
       return;
     }
-    if (!benign.test(text)) errors.push(`console: ${text.slice(0, 200)}`);
+    if (!isAllowed(text)) errors.push(`console: ${text.slice(0, 200)}`);
   });
   return errors;
 }
@@ -201,7 +203,10 @@ test.describe('المسارات الحرجة', () => {
   });
 
   test('5) البحث الشامل يعرض نتائج وينتقل للمسألة', async ({ page }) => {
-    const errors = collectErrors(page);
+    const errors = collectErrors(page, [
+      /\[appData\.reloadFromCloud\].*لم تصل لقطة خادمية من مستمع المسائل/i,
+      /Failed to load resource: net::ERR_CONNECTION_TIMED_OUT/i,
+    ]);
     await openBooks(page);
 
     await page.getByRole('button', { name: /بحث/ }).click();
@@ -338,35 +343,79 @@ test.describe('المسارات الحرجة', () => {
   // البداية معلّقة فوق الصفحة (طبقة z-index عالية) فتُحجب كل النقرات — الزر الأساسي
   // لا يعمل والموقع يبدو معطّلًا. هذا الاختبار يبدأ من الجذر لا من مسار داخلي
   // تحديدًا لأن كل الاختبارات الأخرى تتجاوز الهيرو فلا ترى العطل.
-  test('11) الهيرو لزائر جديد: شاشة البداية تختفي والزر الأساسي ينقل إلى الفهرس', async ({ page }) => {
-    const errors = collectErrors(page);
-    await page.goto('/');
+});
 
-    const startBtn = page.getByRole('button', { name: /تصفّح أبواب الفقه/ });
-    await expect(startBtn).toBeVisible({ timeout: 20_000 });
+test.describe('مسارات البداية الباردة', () => {
+  test('11) الهيرو لزائر جديد بلا كاش: شاشة البداية تختفي والزر الأساسي ينقل إلى الفهرس', async ({ browser }) => {
+    const context = await browser.newContext({ ...devices['Pixel 7'], locale: 'ar-EG' });
+    const page = await context.newPage();
+    const errors = collectErrors(page, [
+      /Failed to load resource: the server responded with a status of 403/i,
+      /@firebase\/firestore.*(permission-denied|permission denied|insufficient permissions|403|unavailable)/i,
+    ]);
+    try {
+      // هذا السياق لا يمر عبر fixture الكاش المزروع، فيحاكي أول زيارة فعلية.
+      await page.route(/firestore\.googleapis\.com|firebaseio\.com/, async (route) => {
+        await route.fulfill({
+          status: 403,
+          contentType: 'application/json',
+          body: JSON.stringify({ error: { code: 403, status: 'PERMISSION_DENIED', message: 'Permission denied.' } }),
+        });
+      });
+      await page.goto('/');
 
-    // لا طبقة تحجب الزر: العنصر الأعلى عند مركزه هو الزر نفسه.
-    // نُعيد المحاولة لأن شاشة البداية تُغلق بحركة خروج (~1.3s) وقد تكون أثناءها مرئية
-    // فوق الهيرو — المطلوب ألا تبقى معلّقة، لا أن تكون غائبة من الإطار الأول.
-    const hitTest = () => page.evaluate(() => {
-      const btn = Array.from(document.querySelectorAll('button'))
-        .find((b) => /تصفّح أبواب الفقه/.test(b.innerText || ''));
-      if (!btn) return 'no-button';
-      const r = btn.getBoundingClientRect();
-      if (!r.width || !r.height) return 'no-box';
-      const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-      if (!top) return 'no-element';
-      if (top === btn || btn.contains(top)) return 'clear';
-      const splash = top.closest('[style*="--z-splash"]');
-      return `blocked:${top.tagName}${splash ? '(splash)' : '.' + (top.className || '').toString().slice(0, 30)}`;
-    });
-    await expect.poll(hitTest, { timeout: 20_000, intervals: [200, 400, 800] }).toBe('clear');
+      const startBtn = page.getByRole('button', { name: /تصفّح أبواب الفقه/ });
+      await expect(startBtn).toBeVisible({ timeout: 20_000 });
 
-    await startBtn.click();
-    await expect(page).toHaveURL(/#\/books/);
-    await expect(page.getByRole('heading', { level: 3, name: 'فهرس الكتب' })).toBeVisible({ timeout: 30_000 });
-    await expect(page.getByText(/\d+ مسألة/).first()).toBeVisible({ timeout: 30_000 });
-    expect(errors, errors.join('\n')).toEqual([]);
+      // لا طبقة تحجب الزر: العنصر الأعلى عند مركزه هو الزر نفسه.
+      const hitTest = () => page.evaluate(() => {
+        const btn = Array.from(document.querySelectorAll('button'))
+          .find((b) => /تصفّح أبواب الفقه/.test(b.innerText || ''));
+        if (!btn) return 'no-button';
+        const r = btn.getBoundingClientRect();
+        if (!r.width || !r.height) return 'no-box';
+        const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        if (!top) return 'no-element';
+        if (top === btn || btn.contains(top)) return 'clear';
+        const splash = top.closest('[style*="--z-splash"]');
+        return `blocked:${top.tagName}${splash ? '(splash)' : '.' + (top.className || '').toString().slice(0, 30)}`;
+      });
+      await expect.poll(hitTest, { timeout: 20_000, intervals: [200, 400, 800] }).toBe('clear');
+
+      await startBtn.click();
+      await expect(page).toHaveURL(/#\/books/);
+      await expect(page.locator('#root')).not.toBeEmpty();
+      expect(errors, errors.join('\n')).toEqual([]);
+    } finally {
+      await context.close();
+    }
+  });
+
+  test('23) بداية باردة مع رفض صلاحية المحتوى: لا شاشة بيضاء ولا بيانات مزروعة', async ({ browser }) => {
+    const context = await browser.newContext({ ...devices['Pixel 7'], locale: 'ar-EG' });
+    const page = await context.newPage();
+    const errors = collectErrors(page, [
+      /\[appData\.(lessonsListener|reloadFromCloud|reloadGlossary)\].*(permission-denied|permission denied|insufficient permissions|403)/i,
+      /Failed to load resource: the server responded with a status of 403/i,
+      /@firebase\/firestore.*(permission-denied|permission denied|insufficient permissions|403|unavailable|could not reach cloud firestore backend|connection failed)/i,
+    ]);
+    try {
+      await page.route(/firestore\.googleapis\.com|firebaseio\.com/, async (route) => {
+        await route.fulfill({
+          status: 403,
+          contentType: 'application/json',
+          body: JSON.stringify({ error: { code: 403, status: 'PERMISSION_DENIED', message: 'Permission denied.' } }),
+        });
+      });
+
+      await page.goto('/#/books');
+      await expect(page.getByText('تعذّر تحميل المسائل')).toBeVisible({ timeout: 30_000 });
+      await expect(page.locator('#root')).not.toBeEmpty();
+      expect(await page.evaluate((key) => localStorage.getItem(key), LESSONS_CACHE_KEY)).toBeNull();
+      expect(errors, errors.join('\n')).toEqual([]);
+    } finally {
+      await context.close();
+    }
   });
 });
 
@@ -568,7 +617,11 @@ test.describe('توسيع التغطية: الإعدادات، الإنجازا�
   });
 
   test('21) صمود التطبيق عند استنفاد حصة Firestore (HTTP 429): عرض المسائل كاملة من اللقطة المحلية مع Sticky Cache', async ({ page }) => {
-    const errors = collectErrors(page);
+    const errors = collectErrors(page, [
+      /\[appData\.(lessonsListener|reloadFromCloud|reloadGlossary)\].*(429|RESOURCE_EXHAUSTED|Resource has been exhausted|quota)/i,
+      /Failed to load resource: the server responded with a status of 429/i,
+      /@firebase\/firestore.*(429|unavailable|RESOURCE_EXHAUSTED|quota|exhausted)/i,
+    ]);
     // محاكاة استنفاد حصة Firestore (HTTP 429 / RESOURCE_EXHAUSTED) على كل طلبات السحابة
     await page.route(/firestore\.googleapis\.com|firebaseio\.com/, async (route) => {
       await route.fulfill({

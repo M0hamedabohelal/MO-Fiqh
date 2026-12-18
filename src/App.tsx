@@ -406,19 +406,69 @@ function App() {
 
   return (
     <div className="container-fluid p-0 position-relative" style={{ maxWidth: '100vw' }}>
-      {storageFailed && (
-        <div className="alert alert-danger mb-0" role="alert">
-          تعذّر حفظ بيانات المكتبة على الجهاز. التغييرات في الذاكرة فقط؛ انسخ الملاحظات أو صدّرها قبل إعادة التحميل وأعد محاولة الحفظ.
-        </div>
-      )}
-      <SplashScreen visible={showSplash} progress={splashProgress} statusText={splashStatus} />
+      <div
+        aria-hidden={showOnboarding ? 'true' : undefined}
+        inert={showOnboarding || undefined}
+      >
+        {storageFailed && (
+          <div className="alert alert-danger mb-0" role="alert">
+            تعذّر حفظ بيانات المكتبة على الجهاز. التغييرات في الذاكرة فقط؛ انسخ الملاحظات أو صدّرها قبل إعادة التحميل وأعد محاولة الحفظ.
+          </div>
+        )}
+        <SplashScreen visible={showSplash} progress={splashProgress} statusText={splashStatus} />
 
-      {/* إشعار نشر نسخة جديدة — عبر Service Worker مع استمرار الفحص الاحتياطي */}
-      <UpdateBanner version={appVersion} />
-      {/* دعوة تثبيت التطبيق PWA */}
-      <InstallPrompt />
-      {/* تحذير الزائر عند محاولة حفظ شيء يحتاج حسابًا */}
-      <GuestLoginPrompt onOpenLogin={onOpenLogin} />
+        {/* إشعار نشر نسخة جديدة — عبر Service Worker مع استمرار الفحص الاحتياطي */}
+        <UpdateBanner version={appVersion} />
+        {/* دعوة تثبيت التطبيق PWA */}
+        <InstallPrompt />
+        {/* تحذير الزائر عند محاولة حفظ شيء يحتاج حسابًا */}
+        <GuestLoginPrompt onOpenLogin={onOpenLogin} />
+
+        {isSearchOpen && (
+          <Suspense fallback={null}>
+            <SearchModal isOpen={isSearchOpen} onClose={() => setIsSearchOpen(false)} data={lessons} onSelect={handleSearchResultSelect} />
+          </Suspense>
+        )}
+
+        {isLoginOpen && (
+          <Suspense fallback={null}>
+            <LoginModal isOpen={isLoginOpen} onClose={() => setIsLoginOpen(false)} onSuccess={() => { executePendingAction(); }} />
+          </Suspense>
+        )}
+        <AppProvider value={layoutProps}>
+          {showShortcutsHelp && (
+            <Suspense fallback={null}>
+              <ShortcutsHelpModal open={showShortcutsHelp} onClose={() => setShowShortcutsHelp(false)} />
+            </Suspense>
+          )}
+
+          {currentView === 'hero' ? (
+            <HeroSection
+              onStartBrowsing={() => setCurrentView('books')}
+              stopLessonTitle={latestStopMark ? lessons.find((lesson) => String(lesson.id) === latestStopMark.lessonId)?.title : undefined}
+              onContinueStopMark={() => { if (latestStopMark?.lessonId) openLessonById(latestStopMark.lessonId); }}
+              onOpenLogin={() => setIsLoginOpen(true)}
+              user={user}
+            />
+          ) : (
+            <AppLayout />
+          )}
+
+          {currentView !== 'hero' && (
+            <MobileBottomNav
+              currentView={currentView}
+              user={user}
+              isAdminUser={isAdminUser}
+              onNavigate={setCurrentView}
+              onOpenLogin={() => setIsLoginOpen(true)}
+              onOpenSearch={() => setIsSearchOpen(true)}
+            />
+          )}
+
+          {/* المشغل الصوتي العائم المدمج: يرافق المستخدم عبر كافة الشاشات بما فيها واجهة البداية */}
+          <MiniAudioPlayer />
+        </AppProvider>
+      </div>
 
       {/* ✅ Onboarding — مرة واحدة للمستخدم الجديد */}
       {showOnboarding && (
@@ -426,50 +476,6 @@ function App() {
           <OnboardingSlides onDone={() => setShowOnboarding(false)} />
         </Suspense>
       )}
-
-      {isSearchOpen && (
-        <Suspense fallback={null}>
-          <SearchModal isOpen={isSearchOpen} onClose={() => setIsSearchOpen(false)} data={lessons} onSelect={handleSearchResultSelect} />
-        </Suspense>
-      )}
-      {isLoginOpen && (
-        <Suspense fallback={null}>
-          <LoginModal isOpen={isLoginOpen} onClose={() => setIsLoginOpen(false)} onSuccess={() => { executePendingAction(); }} />
-        </Suspense>
-      )}
-      <AppProvider value={layoutProps}>
-        {showShortcutsHelp && (
-          <Suspense fallback={null}>
-            <ShortcutsHelpModal open={showShortcutsHelp} onClose={() => setShowShortcutsHelp(false)} />
-          </Suspense>
-        )}
-
-        {currentView === 'hero' ? (
-          <HeroSection
-            onStartBrowsing={() => setCurrentView('books')}
-            stopLessonTitle={latestStopMark ? lessons.find((lesson) => String(lesson.id) === latestStopMark.lessonId)?.title : undefined}
-            onContinueStopMark={() => { if (latestStopMark?.lessonId) openLessonById(latestStopMark.lessonId); }}
-            onOpenLogin={() => setIsLoginOpen(true)}
-            user={user}
-          />
-        ) : (
-          <AppLayout />
-        )}
-
-        {currentView !== 'hero' && (
-          <MobileBottomNav
-            currentView={currentView}
-            user={user}
-            isAdminUser={isAdminUser}
-            onNavigate={setCurrentView}
-            onOpenLogin={() => setIsLoginOpen(true)}
-            onOpenSearch={() => setIsSearchOpen(true)}
-          />
-        )}
-
-        {/* المشغل الصوتي العائم المدمج: يرافق المستخدم عبر كافة الشاشات بما فيها واجهة البداية */}
-        <MiniAudioPlayer />
-      </AppProvider>
     </div>
   );
 }

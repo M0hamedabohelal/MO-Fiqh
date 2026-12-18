@@ -12,6 +12,7 @@ describe('QuoteCard Component', () => {
 
   afterEach(() => {
     cleanup();
+    vi.useRealTimers();
   });
 
   it('يعرض نص المسألة بشكل سليم مع زر النسخ', () => {
@@ -84,6 +85,49 @@ describe('QuoteCard Component', () => {
 
     const term = screen.getByRole('button', { name: /تعريف مصطلح: الطهور/i });
     expect(term).toBeTruthy();
+  });
+
+  it('يربط المصطلح بنافذة تعريف تفاعلية تبقى مفتوحة عند الانتقال إليها', () => {
+    vi.useFakeTimers();
+    render(
+      <QuoteCard
+        text="الماء الطهور طاهر في نفسه مطهر لغيره"
+        searchQuery=""
+        glossary={{ 'الطهور': 'الماء الباقي على خلقته الأصلية المطلقة' }}
+      />,
+    );
+
+    const term = screen.getByRole('button', { name: /تعريف مصطلح: الطهور/i });
+    fireEvent.mouseEnter(term, { clientX: 10, clientY: 10 });
+    const tooltip = screen.getByRole('dialog', { name: /الطهور/ });
+    expect(term.getAttribute('aria-describedby')).toBe(`${tooltip.id}-definition`);
+
+    fireEvent.mouseLeave(term);
+    fireEvent.mouseEnter(tooltip);
+    act(() => { vi.advanceTimersByTime(200); });
+    expect(screen.getByRole('dialog', { name: /الطهور/ })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'إغلاق تعريف المصطلح' }));
+    expect(screen.queryByRole('dialog', { name: /الطهور/ })).toBeNull();
+    vi.useRealTimers();
+  });
+
+  it('يفتح المصطلح بالتركيز ويغلق بـ Escape مع إبقاء الوصول البرمجي للتعريف', () => {
+    render(
+      <QuoteCard
+        text="الماء الطهور طاهر في نفسه مطهر لغيره"
+        searchQuery=""
+        glossary={{ 'الطهور': 'الماء الباقي على خلقته الأصلية المطلقة' }}
+      />,
+    );
+
+    const term = screen.getByRole('button', { name: /تعريف مصطلح: الطهور/i });
+    fireEvent.focus(term);
+    const tooltip = screen.getByRole('dialog', { name: /الطهور/ });
+    expect(term.getAttribute('aria-expanded')).toBe('true');
+    expect(term.getAttribute('aria-controls')).toBe(tooltip.id);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: /الطهور/ })).toBeNull();
   });
 
   it('يعرض المتن القصير كاملاً دون ظهور زر الطي والتوسيع', () => {

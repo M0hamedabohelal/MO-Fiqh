@@ -1,5 +1,5 @@
 import { Fragment } from 'react';
-import type { ReactNode, MouseEvent } from 'react';
+import type { ReactNode, MouseEvent, FocusEvent } from 'react';
 import type { GlossaryMap } from '../types';
 
 // أدوات مطابقة مصطلحات القاموس في النصوص (حدود الكلمات · التسامح الصرفي · توحيد المنطق)
@@ -218,15 +218,19 @@ type ParseLinksFn = (text: string, key: string) => ReactNode;
 interface GlossaryHandlers {
   onHover: (e: MouseEvent, term: string) => void;
   onClick: (e: MouseEvent, term: string) => void;
+  onFocus?: (e: FocusEvent, term: string) => void;
+  onBlur?: (e: FocusEvent, term: string) => void;
   onLeave: () => void;
   onMove?: (e: MouseEvent) => void;
+  tooltipId?: string;
+  activeTerm?: string;
 }
 
 // مُولّد دالة عرض النص مع إبراز المصطلحات كـ <span class="glossary-term">
 // المصدر الواحد المشترك لمتن المسألة وشرح الشيخ
 export function createGlossaryRenderer(
   sortedTerms: GlossaryEntry[],
-  { onHover, onClick, onLeave, onMove }: GlossaryHandlers,
+  { onHover, onClick, onFocus, onBlur, onLeave, onMove, tooltipId, activeTerm }: GlossaryHandlers,
 ) {
   return function renderGlossary(plainText: string, baseKey: string | number, parseLinks?: ParseLinksFn): ReactNode[] {
     if (sortedTerms.length === 0) {
@@ -271,19 +275,22 @@ export function createGlossaryRenderer(
             role="button"
             tabIndex={0}
             aria-label={`تعريف مصطلح: ${best.term}`}
+            aria-haspopup={tooltipId ? 'dialog' : undefined}
+            aria-expanded={tooltipId ? activeTerm === best.term : undefined}
+            aria-controls={activeTerm === best.term && tooltipId ? tooltipId : undefined}
+            aria-describedby={activeTerm === best.term && tooltipId ? `${tooltipId}-definition` : undefined}
             onMouseEnter={(e) => onHover(e, best.term)}
             onClick={(e) => onClick(e, best.term)}
+            onFocus={onFocus ? (e) => onFocus(e, best.term) : undefined}
             onKeyDown={(e) => {
               if (e.key === 'Enter' || e.key === ' ') {
                 e.preventDefault();
-                // لوحة المفاتيح بلا إحداثيات مؤشر — نمركز نافذة التعريف تحت المصطلح نفسه
-                const rect = (e.currentTarget as unknown as HTMLElement).getBoundingClientRect();
-                onClick({ clientX: rect.left + rect.width / 2, clientY: rect.bottom + 8 } as unknown as MouseEvent, best.term);
+                e.currentTarget.click();
               }
             }}
             onMouseMove={onMove ? (e) => onMove(e) : undefined}
             onMouseLeave={onLeave}
-            onBlur={onLeave}
+            onBlur={onBlur ? (e) => onBlur(e, best.term) : onLeave}
           >
             {plainText.slice(origStart, origEnd)}
           </span>,

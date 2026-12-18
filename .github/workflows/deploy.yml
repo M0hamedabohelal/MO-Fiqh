@@ -1,8 +1,8 @@
-# نشر تلقائي على Firebase Hosting عند كل دفع إلى main.
+# نشر تلقائي على Firebase Hosting بعد نجاح CI لنفس SHA على main.
 #
-# لماذا: النشر اليدوي وحده يجعل نجاح/فشل النشرة غير مرئي — لا سجل، ولا تنبيه،
-# ولا ضمان أن المنشور يطابق main. هذه المهمة تنشر **فقط** إذا نجحت بوابة CI
-# كاملة (verify + e2e)، فلا يصل كود مكسور إلى الموقع.
+# لماذا: لا يكفي تشغيل فحوص مشابهة في workflow مستقل؛ قد ينشر workflow قديمًا
+# قبل أن تنتهي بوابة CI أو يفوّت فحصًا أضيف إليها. حدث workflow_run يربط النشر
+# بنتيجة CI المكتملة وبـ head_sha نفسه، بينما يبقى التشغيل اليدوي مزودًا بكل فحوصه.
 #
 # الإعداد المطلوب لمرة واحدة:
 #   1) Settings → Secrets and variables → Actions → Secrets → New secret
@@ -16,8 +16,9 @@
 name: Deploy
 
 on:
-  push:
-    branches: [main]
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
   # إتاحة النشر اليدوي من تبويب Actions بلا دفعة جديدة
   workflow_dispatch:
 
@@ -30,14 +31,16 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    # لا ننشر من forks
+    # لا ننشر من forks، ولا ننشر إلا بعد نجاح CI على main أو تشغيل يدوي.
     # ملاحظة: `secrets` ممنوع داخل `if` (GitHub يرفض الملف: Unrecognized named-value)،
     # فنشرط على اسم المستودع فقط ونترك غياب السرّ يُفشل خطوة النشر وحدها.
-    if: ${{ github.repository_owner == 'M0hamedabohelal' }}
+    if: ${{ github.repository_owner == 'M0hamedabohelal' && (github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main')) }}
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 2
+          # workflow_run يمرر SHA الذي اجتاز CI؛ التشغيل اليدوي يستخدم SHA الحالي.
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          fetch-depth: 0
 
       - uses: actions/setup-node@v4
         with:
@@ -50,6 +53,8 @@ jobs:
           java-version: '21'
 
       - run: npm ci
+      # نفس سياسة CI: لا نشر مع ثغرة اعتماديات عالية أو حرجة.
+      - run: npm audit --audit-level=high
 
       # قيمة المفاتيح تُشحن داخل حزمة الموقع أصلًا، وتُهيّئ البيئة لكل الخطوات.
       - name: Write Firebase config
@@ -80,6 +85,8 @@ jobs:
       - run: npm run check:seo
       # حارس ميزانية الحزم: يفشل إذا تجاوز أي ملف الحد الأقصى المسموح به
       - run: npm run check:budget
+      # حارس CSP موجود في CI ويجب أن يكون جزءًا من بوابة النشر نفسها أيضًا.
+      - run: npm run check:csp
 
       # حارس مسارات المستخدم الحرجة E2E: لا ننشر إلا إذا اجتازت الاختبارات على المتصفح بالكامل
       - name: Install Chromium for E2E
@@ -101,17 +108,9 @@ jobs:
         env:
           FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
 
-      - name: Check if firestore.rules changed
-        id: rules_check
-        run: |
-          if git diff --name-only HEAD~1 HEAD 2>/dev/null | grep -q "^firestore.rules$"; then
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Deploy Firestore Rules (when rules changed or manual dispatch)
-        if: steps.rules_check.outputs.changed == 'true' || github.event_name == 'workflow_dispatch'
+      # نشر القواعد المعتمدة في كل نشر يغطي دفعة متعددة الالتزامات ولا يعتمد على
+      # تاريخ محلي ناقص أو على تحويل فشل قراءة التاريخ إلى changed=false.
+      - name: Deploy Firestore Rules
         run: npx -y --engine-strict=false firebase-tools@15 deploy --only firestore:rules --non-interactive
         env:
           FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}

@@ -1,5 +1,5 @@
-import React, { useState, useRef, useMemo, useEffect } from 'react';
-import type { MouseEvent, ReactNode } from 'react';
+import React, { useState, useRef, useMemo, useEffect, useId, useCallback } from 'react';
+import type { FocusEvent, MouseEvent, ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { motion } from 'framer-motion';
 import { FiCopy, FiCheck, FiBookOpen, FiLink, FiChevronDown, FiChevronUp } from 'react-icons/fi';
@@ -43,6 +43,12 @@ const QuoteCard = ({ text, searchQuery, glossary = defaultGlossary }: QuoteCardP
   const toast = useToast();
   const [copied, setCopied] = useState(false);
   const [tooltipInfo, setTooltipInfo] = useState<TooltipInfo>({ show: false, term: '', definition: '', x: 0, y: 0 });
+  const tooltipId = `glossary-tooltip-${useId().replace(/:/g, '')}`;
+  const tooltipRef = useRef<HTMLDivElement>(null);
+  const tooltipCloseButtonRef = useRef<HTMLButtonElement>(null);
+  const tooltipTriggerRef = useRef<HTMLElement | null>(null);
+  const tooltipCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const ignoreNextTooltipFocus = useRef(false);
 
   // إحصائيات القراءة والتحكم بالطي والتوسيع
   const readingStats = useMemo(() => {
@@ -115,45 +121,99 @@ const QuoteCard = ({ text, searchQuery, glossary = defaultGlossary }: QuoteCardP
     el.style.transform = 'none';
   };
 
-  const handleTermHover = (e: MouseEvent, term: string): void => {
-    const cx = e.clientX;
-    const cy = e.clientY;
-    setTooltipInfo({ show: true, term, definition: glossary[term] || 'لا يوجد تعريف', x: cx + 9, y: cy + 9 });
+  const clearTooltipCloseTimer = useCallback((): void => {
+    if (tooltipCloseTimer.current) clearTimeout(tooltipCloseTimer.current);
+    tooltipCloseTimer.current = null;
+  }, []);
+
+  const openTooltip = (clientX: number, clientY: number, term: string): void => {
+    clearTooltipCloseTimer();
+    setTooltipInfo({ show: true, term, definition: glossary[term] || 'لا يوجد تعريف', x: clientX + 9, y: clientY + 9 });
     if (posTimer.current) clearTimeout(posTimer.current);
-    posTimer.current = setTimeout(() => positionAtPointer(cx, cy), 10);
+    posTimer.current = setTimeout(() => positionAtPointer(clientX, clientY), 10);
+  };
+
+  const handleTermHover = (e: MouseEvent, term: string): void => {
+    tooltipTriggerRef.current = e.currentTarget as HTMLElement;
+    openTooltip(e.clientX, e.clientY, term);
   };
 
   const handleTermClick = (e: MouseEvent, term: string): void => {
-    const cx = e.clientX;
-    const cy = e.clientY;
-    setTooltipInfo({ show: true, term, definition: glossary[term] || 'لا يوجد تعريف', x: cx + 9, y: cy + 9 });
-    if (posTimer.current) clearTimeout(posTimer.current);
-    posTimer.current = setTimeout(() => positionAtPointer(cx, cy), 10);
+    tooltipTriggerRef.current = e.currentTarget as HTMLElement;
+    const rect = e.currentTarget.getBoundingClientRect();
+    openTooltip(rect.left, rect.bottom, term);
   };
 
-  // يُحدّث موضع البوب ليلاحق سهم الماوس فوق الكلمة — مخنوق بإطار واحد لتجنب قراءات التخطيط المتكررة
-  const handleTermMove = (e: MouseEvent): void => {
-    const { clientX, clientY } = e;
-    if (moveRaf.current) return;
-    moveRaf.current = requestAnimationFrame(() => {
-      moveRaf.current = 0;
-      positionAtPointer(clientX, clientY);
-    });
+  const handleTermFocus = (e: FocusEvent, term: string): void => {
+    if (ignoreNextTooltipFocus.current) {
+      ignoreNextTooltipFocus.current = false;
+      return;
+    }
+    tooltipTriggerRef.current = e.currentTarget as HTMLElement;
+    const rect = e.currentTarget.getBoundingClientRect();
+    openTooltip(rect.left + rect.width / 2, rect.bottom + 8, term);
   };
 
-  const handleTermLeave = () => {
+  const closeTooltip = useCallback((restoreFocus = false): void => {
+    clearTooltipCloseTimer();
     setTooltipInfo((p) => ({ ...p, show: false }));
+    if (restoreFocus && tooltipTriggerRef.current?.isConnected) {
+      ignoreNextTooltipFocus.current = document.activeElement !== tooltipTriggerRef.current;
+      tooltipTriggerRef.current.focus();
+    }
+  }, [clearTooltipCloseTimer]);
+
+  const scheduleTooltipClose = (): void => {
+    clearTooltipCloseTimer();
+    tooltipCloseTimer.current = setTimeout(() => closeTooltip(), 120);
   };
 
-  const tooltipRef = useRef<HTMLDivElement>(null);
-  const moveRaf = useRef<number>(0);
+  const handleTermLeave = (): void => {
+    if (document.activeElement === tooltipTriggerRef.current || tooltipRef.current?.contains(document.activeElement)) return;
+    scheduleTooltipClose();
+  };
+
+  const handleTermBlur = (e: FocusEvent): void => {
+    const related = e.relatedTarget as Node | null;
+    if (related && (tooltipRef.current?.contains(related) || tooltipTriggerRef.current?.contains(related))) return;
+    scheduleTooltipClose();
+  };
+
+  const handleTooltipBlur = (e: FocusEvent): void => {
+    const related = e.relatedTarget as Node | null;
+    if (related && (tooltipRef.current?.contains(related) || tooltipTriggerRef.current?.contains(related))) return;
+    scheduleTooltipClose();
+  };
+
   const posTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // تنظيف مؤقتات الموضع وإطار الرسم عند الإزالة (منع عمل بعد unmount)
+  // إغلاق Escape متاح حتى لو بقي التركيز على المصطلح نفسه.
+  useEffect(() => {
+    if (!tooltipInfo.show) return undefined;
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === 'Tab' && !event.shiftKey && document.activeElement === tooltipTriggerRef.current) {
+        event.preventDefault();
+        tooltipCloseButtonRef.current?.focus();
+        return;
+      }
+      if (event.key === 'Tab' && event.shiftKey && document.activeElement === tooltipCloseButtonRef.current) {
+        event.preventDefault();
+        tooltipTriggerRef.current?.focus();
+        return;
+      }
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      closeTooltip(Boolean(tooltipRef.current?.contains(document.activeElement)));
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [tooltipInfo.show, closeTooltip]);
+
+  // تنظيف مؤقتات الموضع والإغلاق وإطار الرسم عند الإزالة (منع عمل بعد unmount)
   useEffect(() => () => {
     if (posTimer.current) clearTimeout(posTimer.current);
-    if (moveRaf.current) cancelAnimationFrame(moveRaf.current);
-  }, []);
+    clearTooltipCloseTimer();
+  }, [clearTooltipCloseTimer]);
 
   const highlightSearch = (plainText: string, baseKey: string): ReactNode => {
     if (!searchQuery || !searchQuery.trim()) {
@@ -230,8 +290,11 @@ const QuoteCard = ({ text, searchQuery, glossary = defaultGlossary }: QuoteCardP
   const renderGlossaryBase = createGlossaryRenderer(glossaryTerms, {
     onHover: handleTermHover,
     onClick: handleTermClick,
-    onMove: handleTermMove,
+    onFocus: handleTermFocus,
+    onBlur: handleTermBlur,
     onLeave: handleTermLeave,
+    tooltipId,
+    activeTerm: tooltipInfo.show ? tooltipInfo.term : undefined,
   });
 
   const renderGlossary = (plainText: string, baseKey: string | number): ReactNode[] =>
@@ -434,27 +497,44 @@ const QuoteCard = ({ text, searchQuery, glossary = defaultGlossary }: QuoteCardP
         )}
 
         {/* Glossary Tooltip */}
-        {tooltipInfo.show && createPortal(
-          <div
-            ref={tooltipRef}
-            className="glossary-tooltip-popup"
+          {tooltipInfo.show && createPortal(
+            <div
+              ref={tooltipRef}
+              id={tooltipId}
+              role="dialog"
+              aria-modal="false"
+              aria-labelledby={`${tooltipId}-title`}
+              aria-describedby={`${tooltipId}-definition`}
+              className="glossary-tooltip-popup"
             style={{
               position: 'fixed',
               top: tooltipInfo.y,
               left: tooltipInfo.x,
-              zIndex: 'var(--z-tooltip)',
-            }}
-          >
-            <div className="glossary-tooltip-content">
-              <div className="d-flex align-items-center justify-content-between mb-1 gap-2">
-                <strong style={{ color: 'var(--accent-color)', fontSize: '0.95rem' }}>
+                zIndex: 'var(--z-tooltip)',
+              }}
+              onMouseEnter={clearTooltipCloseTimer}
+              onFocus={clearTooltipCloseTimer}
+              onMouseLeave={handleTermLeave}
+              onBlur={handleTooltipBlur}
+            >
+              <div className="glossary-tooltip-content">
+                <div className="d-flex align-items-center justify-content-between mb-1 gap-2">
+                <strong id={`${tooltipId}-title`} style={{ color: 'var(--accent-color)', fontSize: '0.95rem' }}>
                   📖 {tooltipInfo.term}
                 </strong>
-                <span className="badge rounded-pill" style={{ backgroundColor: 'var(--badge-bg)', color: 'var(--text-muted)', fontSize: '0.72rem', border: '1px solid var(--border-color)' }}>
-                  مصطلح فقهي
-                </span>
+                <button
+                  ref={tooltipCloseButtonRef}
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => closeTooltip(true)}
+                  aria-label="إغلاق تعريف المصطلح"
+                  title="إغلاق تعريف المصطلح"
+                  style={{ color: 'var(--text-muted)', padding: '2px 6px' }}
+                >
+                  ×
+                </button>
               </div>
-              <span style={{ fontSize: '0.9rem', lineHeight: '1.7' }}>
+              <span id={`${tooltipId}-definition`} style={{ fontSize: '0.9rem', lineHeight: '1.7' }}>
                 {tooltipInfo.definition}
               </span>
             </div>

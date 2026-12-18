@@ -774,7 +774,7 @@ button:active:not(:disabled),
 }
 
 .glossary-tooltip-popup {
-  pointer-events: none;
+  pointer-events: auto;
   animation: tooltipFadeIn 0.2s ease;
 }
 

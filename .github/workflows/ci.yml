@@ -23,6 +23,8 @@ jobs:
           java-version: '21'
 
       - run: npm ci
+      # بوابة اعتماديات صريحة: تُوقف التحقق عند الثغرات العالية أو الحرجة.
+      - run: npm audit --audit-level=high
 
       - name: Write Firebase config
         if: ${{ vars.VITE_FIREBASE_API_KEY != '' }}
