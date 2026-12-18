@@ -7,7 +7,7 @@ import {
   validateFirestoreBackup,
 } from './firestore-backup-core.mjs';
 
-function createFirestoreFixture() {
+function createFirestoreFixture({ emptySubcollections = false } = {}) {
   const collections = new Map([
     ['lessons', [{ id: 'lesson-1', data: { id: 1, title: 'Lesson one' } }]],
     ['glossary', []],
@@ -27,6 +27,16 @@ function createFirestoreFixture() {
     ['stats/views/counters', [{ id: 'lesson_2', data: { count: 7 } }]],
   ]);
   const writes = [];
+
+  if (emptySubcollections) {
+    collections.set('lessonRevisions', []);
+    collections.delete('lessonRevisions/lesson-1/versions');
+    collections.set('users', []);
+    collections.delete('users/user-1/data');
+    collections.delete('users/user-1/notes');
+    collections.set('stats', []);
+    collections.delete('stats/views/counters');
+  }
 
   const collectionRef = (path) => ({
     id: path.split('/').at(-1),
@@ -76,6 +86,15 @@ function createFirestoreFixture() {
 }
 
 describe('versioned Firestore backup manifest', () => {
+  it('accepts a complete database with no concrete documents in optional subcollections', async () => {
+    const { db } = createFirestoreFixture({ emptySubcollections: true });
+    const backup = await exportFirestoreBackup(db, { projectId: 'test-project' });
+
+    expect(backup.collections.lessons).toHaveLength(1);
+    expect(backup.collections.users).toEqual([]);
+    expect(() => validateFirestoreBackup(backup)).not.toThrow();
+  });
+
   it('declares every active root collection and required nested data path', async () => {
     const { db } = createFirestoreFixture();
     const backup = await exportFirestoreBackup(db, { projectId: 'test-project', exportedAt: '2026-01-01T00:00:00.000Z' });
@@ -102,6 +121,11 @@ describe('versioned Firestore backup manifest', () => {
     wrongCount.documentCount -= 1;
     expect(() => validateFirestoreBackup(wrongCount)).toThrow(/document count/);
 
+    const missingRoot = structuredClone(backup);
+    delete missingRoot.collections.glossary;
+    missingRoot.coverage.collectionPaths = missingRoot.coverage.collectionPaths.filter((path) => path !== 'glossary');
+    expect(() => validateFirestoreBackup(missingRoot)).toThrow(/required collection glossary/);
+
     const malformedCollection = structuredClone(backup);
     malformedCollection.collections['users/user-1/notes/too-deep'] = [];
     malformedCollection.coverage.collectionPaths.push('users/user-1/notes/too-deep');
@@ -124,5 +148,20 @@ describe('versioned Firestore backup manifest', () => {
     expect(target.writes).toContainEqual({ path: 'users/user-1/notes/1', data: { lessonId: 1, text: 'Private note' } });
     expect(target.writes).toContainEqual({ path: 'lessonRevisions/lesson-1', data: { isDeleted: true, deletedLesson: { id: 1 }, deletedAt: 123 } });
     expect(target.writes).toContainEqual({ path: 'lessonRevisions/lesson-1/versions/revision-1', data: { lesson: { id: 1, title: 'Earlier' }, savedAt: 100 } });
+  });
+
+  it('rejects a corrupt deep timestamp before any restore batch is written', async () => {
+    const { db } = createFirestoreFixture();
+    const backup = await exportFirestoreBackup(db, { projectId: 'test-project' });
+    backup.collections.lessons[0].data.metadata = {
+      nested: { __firestoreType: 'timestamp', seconds: 'invalid', nanoseconds: -1 },
+    };
+    const target = createFirestoreFixture();
+
+    expect(() => validateFirestoreBackup(backup)).toThrow(/invalid timestamp/);
+    await expect(restoreFirestoreBackup(target.db, backup, { dryRun: true })).rejects.toThrow(/invalid timestamp/);
+    expect(target.writes).toHaveLength(0);
+    await expect(restoreFirestoreBackup(target.db, backup)).rejects.toThrow(/invalid timestamp/);
+    expect(target.writes).toHaveLength(0);
   });
 });

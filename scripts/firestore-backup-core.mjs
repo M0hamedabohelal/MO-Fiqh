@@ -59,6 +59,80 @@ export function decodeFirestoreValue(value, db, { Timestamp, GeoPoint } = {}) {
   }
 }
 
+const VALUE_TAGS = Object.freeze({
+  date: ['__firestoreType', 'value'],
+  bytes: ['__firestoreType', 'value'],
+  timestamp: ['__firestoreType', 'seconds', 'nanoseconds'],
+  geoPoint: ['__firestoreType', 'latitude', 'longitude'],
+  documentReference: ['__firestoreType', 'path'],
+});
+
+function hasOnlyKeys(value, keys) {
+  const actual = Object.keys(value).sort();
+  return JSON.stringify(actual) === JSON.stringify([...keys].sort());
+}
+
+function isBase64(value) {
+  return typeof value === 'string'
+    && value.length % 4 === 0
+    && /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value);
+}
+
+function isDocumentPath(value) {
+  return typeof value === 'string'
+    && value.length > 0
+    && !value.startsWith('/')
+    && !value.endsWith('/')
+    && value.split('/').length % 2 === 0
+    && value.split('/').every((part) => part && part !== '.' && part !== '..');
+}
+
+function validateEncodedFirestoreValue(value, location, depth = 0) {
+  if (depth > 100) throw new Error(`Backup value at ${location} is nested too deeply.`);
+  if (value === null || typeof value === 'string' || typeof value === 'boolean') return;
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value)) throw new Error(`Backup value at ${location} must be a finite number.`);
+    return;
+  }
+  if (Array.isArray(value)) {
+    value.forEach((entry, index) => validateEncodedFirestoreValue(entry, `${location}[${index}]`, depth + 1));
+    return;
+  }
+  if (typeof value !== 'object') throw new Error(`Backup value at ${location} has an unsupported JSON type.`);
+
+  if (Object.hasOwn(value, '__firestoreType')) {
+    const type = value.__firestoreType;
+    if (typeof type !== 'string' || !Object.hasOwn(VALUE_TAGS, type)) {
+      throw new Error(`Backup value at ${location} has an unsupported Firestore type tag.`);
+    }
+    if (!hasOnlyKeys(value, VALUE_TAGS[type])) {
+      throw new Error(`Backup value at ${location} has malformed ${type} fields.`);
+    }
+    if (type === 'date' && (typeof value.value !== 'string' || !Number.isFinite(Date.parse(value.value)))) {
+      throw new Error(`Backup value at ${location} has an invalid date.`);
+    }
+    if (type === 'bytes' && !isBase64(value.value)) {
+      throw new Error(`Backup value at ${location} has invalid base64 bytes.`);
+    }
+    if (type === 'timestamp' && (!Number.isSafeInteger(value.seconds)
+      || !Number.isInteger(value.nanoseconds) || value.nanoseconds < 0 || value.nanoseconds > 999_999_999)) {
+      throw new Error(`Backup value at ${location} has an invalid timestamp.`);
+    }
+    if (type === 'geoPoint' && (!Number.isFinite(value.latitude) || value.latitude < -90 || value.latitude > 90
+      || !Number.isFinite(value.longitude) || value.longitude < -180 || value.longitude > 180)) {
+      throw new Error(`Backup value at ${location} has an invalid GeoPoint.`);
+    }
+    if (type === 'documentReference' && !isDocumentPath(value.path)) {
+      throw new Error(`Backup value at ${location} has an invalid document reference path.`);
+    }
+    return;
+  }
+
+  Object.entries(value).forEach(([key, entry]) => {
+    validateEncodedFirestoreValue(entry, `${location}.${key}`, depth + 1);
+  });
+}
+
 async function readCollectionRecursively(db, collectionPath, collections) {
   const collectionRef = db.collection(collectionPath);
   const snapshot = await collectionRef.get();
@@ -146,8 +220,18 @@ export function validateFirestoreBackup(backup) {
       );
     });
   };
+  const hasConcreteParent = (pattern) => {
+    const parts = pattern.split('/');
+    const parentCollectionPath = parts.slice(0, -2).join('/');
+    const parentId = parts.at(-2);
+    const parentDocuments = backup.collections[parentCollectionPath];
+    if (!Array.isArray(parentDocuments)) return false;
+    return parentDocuments.some((document) => parentId.startsWith('{') || document.id === parentId);
+  };
   for (const pattern of REQUIRED_COLLECTION_PATTERNS.filter((path) => path.includes('/'))) {
-    if (!covered(pattern)) throw new Error(`Backup does not cover required subcollection pattern ${pattern}.`);
+    if (!covered(pattern) && hasConcreteParent(pattern)) {
+      throw new Error(`Backup does not cover required subcollection pattern ${pattern}.`);
+    }
   }
 
   let documentCount = 0;
@@ -161,6 +245,7 @@ export function validateFirestoreBackup(backup) {
         throw new Error(`Collection ${path} contains a malformed document record.`);
       }
       if (seen.has(document.id)) throw new Error(`Collection ${path} contains duplicate document ID ${document.id}.`);
+      validateEncodedFirestoreValue(document.data, `${path}/${document.id}`);
       seen.add(document.id);
     }
     documentCount += documents.length;
@@ -179,15 +264,19 @@ export async function restoreFirestoreBackup(db, backup, { dryRun = false, batch
   const records = Object.entries(backup.collections)
     .flatMap(([collectionPath, documents]) => documents.map((document) => ({ collectionPath, ...document })))
     .sort((left, right) => left.collectionPath.split('/').length - right.collectionPath.split('/').length);
+  const decodedRecords = records.map((record) => ({
+    ...record,
+    data: decodeFirestoreValue(record.data, db, { Timestamp, GeoPoint }),
+  }));
   let writes = 0;
-  for (let offset = 0; offset < records.length; offset += batchSize) {
+  for (let offset = 0; offset < decodedRecords.length; offset += batchSize) {
     const batch = db.batch();
-    for (const record of records.slice(offset, offset + batchSize)) {
+    for (const record of decodedRecords.slice(offset, offset + batchSize)) {
       const ref = db.doc(`${record.collectionPath}/${record.id}`);
-      batch.set(ref, decodeFirestoreValue(record.data, db, { Timestamp, GeoPoint }));
-      writes += 1;
+      batch.set(ref, record.data);
     }
     await batch.commit();
+    writes += Math.min(batchSize, decodedRecords.length - offset);
   }
   return { ...validation, writes };
 }
