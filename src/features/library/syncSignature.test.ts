@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { toSyncable, computePushStamps, FAST_SYNC_DEBOUNCE_MS, NOTE_SYNC_DEBOUNCE_MS, APPLYING_WINDOW_MS } from './syncSignature';
 import type { LibrarySyncInput } from './syncSignature';
 import type { SyncableLibrary } from './index';
+import { librarySignature, mergeLibraries } from '../../utils/librarySync';
 
 const input = (over: Partial<LibrarySyncInput> = {}): LibrarySyncInput => ({
   bookmarks: [],
@@ -44,6 +45,23 @@ describe('toSyncable', () => {
 
 describe('computePushStamps', () => {
   const now = 1_000_000;
+
+  it('تغيير اللون يغير التوقيع والختم ويصل لجهاز ثان في كلا اتجاهي الدمج', () => {
+    const old = lib({ highlights: [{ id: 'h1', lessonId: 1, text: 'فائدة', color: 'yellow' }], updatedAt: { 'hl:h1': 100 } });
+    const next = lib({ highlights: [{ ...old.highlights[0], color: 'green' }] });
+    expect(librarySignature(next)).not.toBe(librarySignature(old));
+    next.updatedAt = computePushStamps(next, old, old.updatedAt, now);
+    expect(next.updatedAt['hl:h1']).toBe(now);
+    expect(mergeLibraries(old, next).highlights[0].color).toBe('green');
+    expect(mergeLibraries(next, old).highlights[0].color).toBe('green');
+    expect(computePushStamps(next, next, next.updatedAt, now + 1)['hl:h1']).toBe(now);
+  });
+
+  it('التوقيع مستقل عن ترتيب الفوائد وترتيب خصائصها', () => {
+    const a = { id: 'a', lessonId: 1, text: 'x', color: 'green' };
+    const b = { id: 'b', lessonId: 2, text: 'y' };
+    expect(librarySignature(lib({ highlights: [a, b] }))).toBe(librarySignature(lib({ highlights: [b, { color: 'green', text: 'x', lessonId: 1, id: 'a' }] })));
+  });
 
   it('يختم المفضلة الجديدة بالآن', () => {
     const payload = lib({ bookmarks: ['1'] });

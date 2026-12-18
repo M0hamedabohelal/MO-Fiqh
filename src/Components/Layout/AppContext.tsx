@@ -11,6 +11,8 @@ import type {
 import type { StopMarkMap } from '../../features/stopMarks';
 import type { ContentSource } from '../../utils/contentSource';
 import type { AppVersionState } from '../../hooks/useAppVersion';
+import type { LibrarySyncStatus } from '../../hooks/useLibrarySync';
+import type { NoteSaveResult } from '../../features/notes/saveResult';
 
 // ── 1. سياق تفضيلات الواجهة (UI Preferences) ──
 export interface UIPreferencesContextValue {
@@ -41,6 +43,7 @@ const NavigationContext = createContext<NavigationContextValue | null>(null);
 
 // ── 3. سياق المكتبة الشخصية (Personal Library) ──
 export interface LibraryContextValue {
+  librarySyncStatus?: LibrarySyncStatus;
   bookmarks: string[];
   highlights: HighlightItem[];
   notes: Record<string, string>;
@@ -50,7 +53,7 @@ export interface LibraryContextValue {
   toggleBookmark: (lessonId: string | number) => void;
   toggleReadLesson: (lessonId: string | number) => void;
   toggleStopMark: (lesson: Lesson) => void;
-  saveNoteForLesson: (lessonId: string | number, text: string) => Promise<void>;
+  saveNoteForLesson: (lessonId: string | number, text: string) => Promise<void | NoteSaveResult>;
   deleteHighlight: (highlightId: string | number) => void;
   updateHighlightColor?: (highlightId: string | number, color: string) => void;
   createHighlightFromSelection: (text: string) => void;
@@ -139,6 +142,7 @@ export function AppProvider({ value, children }: { value: AppContextValue; child
   ]);
 
   const libraryValue: LibraryContextValue = useMemo(() => ({
+    librarySyncStatus: value.librarySyncStatus,
     bookmarks: value.bookmarks,
     highlights: value.highlights,
     notes: value.notes,
@@ -154,6 +158,7 @@ export function AppProvider({ value, children }: { value: AppContextValue; child
     createHighlightFromSelection: value.createHighlightFromSelection,
     restoreLibrary: value.restoreLibrary,
   }), [
+    value.librarySyncStatus,
     value.bookmarks,
     value.highlights,
     value.notes,

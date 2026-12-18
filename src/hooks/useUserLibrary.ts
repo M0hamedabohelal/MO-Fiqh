@@ -1,9 +1,10 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useAuth } from '../Components/Auth/AuthContext';
 import { safeGet, safeSet, safeRemove } from '../utils/safeStorage';
-import { stampImportedItems } from '../utils/librarySync';
+import { stampImportedItems, cloudEnabled, stampsStorageKey, KEYS } from '../utils/librarySync';
 import { requireLogin } from '../utils/guestPrompt';
 import { saveNoteToSubcollection } from '../features/notes';
+import { LocalNoteSaveError, type NoteSaveResult } from '../features/notes/saveResult';
 import type { HighlightItem } from '../types';
 
 // مكتبة المستخدم — محلية فقط (بدون أي مزامنة سحابية).
@@ -63,11 +64,13 @@ function readAccount(uid: string): LibrarySnapshot {
   return normalize(readJson<unknown>(accountKey(uid), null));
 }
 
-function saveGuest(snapshot: LibrarySnapshot): void {
-  safeSet(GUEST_KEYS.bookmarks, JSON.stringify(snapshot.bookmarks));
-  safeSet(GUEST_KEYS.highlights, JSON.stringify(snapshot.highlights));
-  safeSet(GUEST_KEYS.notes, JSON.stringify(snapshot.notes));
-  safeSet(GUEST_KEYS.readLessons, JSON.stringify(snapshot.readLessons));
+function saveGuest(snapshot: LibrarySnapshot): boolean {
+  return [
+    safeSet(GUEST_KEYS.notes, JSON.stringify(snapshot.notes)),
+    safeSet(GUEST_KEYS.bookmarks, JSON.stringify(snapshot.bookmarks)),
+    safeSet(GUEST_KEYS.highlights, JSON.stringify(snapshot.highlights)),
+    safeSet(GUEST_KEYS.readLessons, JSON.stringify(snapshot.readLessons)),
+  ].every(Boolean);
 }
 
 // اتحاد محلي عند أول دخول: لا يفقد الضيف ما جمعه قبل إنشاء الحساب.
@@ -109,11 +112,11 @@ export function useUserLibrary() {
   const loadedUidRef = useRef<string | null | undefined>(undefined);
   const snapshotRef = useRef<LibrarySnapshot>(emptySnapshot());
   const loaded = useRef(false);
+  const [storageFailed, setStorageFailed] = useState(false);
 
   // الحفظ الفوري المباشر: يمنع أي سباق زمني بين حالة React والتخزين المحلي
   const persistStorage = useCallback((next: LibrarySnapshot, targetUid: string | null) => {
-    if (targetUid === null) saveGuest(next);
-    else safeSet(accountKey(targetUid), JSON.stringify(next));
+    return targetUid === null ? saveGuest(next) : safeSet(accountKey(targetUid), JSON.stringify(next));
   }, []);
 
   const commit = useCallback((next: LibrarySnapshot, targetUid?: string | null) => {
@@ -121,8 +124,11 @@ export function useUserLibrary() {
     setSnapshot(next);
     const activeUid = targetUid !== undefined ? targetUid : loadedUidRef.current;
     if (loaded.current && activeUid !== undefined) {
-      persistStorage(next, activeUid);
+      const persisted = persistStorage(next, activeUid);
+      setStorageFailed(!persisted);
+      return persisted;
     }
+    return false;
   }, [persistStorage]);
 
   // تحميل المخزن المحلي عند استقرار المصادقة وعند تغيّر الحساب
@@ -131,6 +137,7 @@ export function useUserLibrary() {
   useEffect(() => {
     if (authLoading) return;
     const uid = user?.uid ?? null;
+    setStorageFailed(false);
 
     if (!uid) {
       const guestData = readGuest();
@@ -194,7 +201,7 @@ export function useUserLibrary() {
   }, []);
 
   const update = useCallback((patch: (current: LibrarySnapshot) => LibrarySnapshot) => {
-    commit(patch(snapshotRef.current));
+    return commit(patch(snapshotRef.current));
   }, [commit]);
 
   // حارس الزائر: الإضافة/التعديل تعمل محليًا ولكن يظهر تنبيه إرشادي يشجع على التسجيل
@@ -247,28 +254,38 @@ export function useUserLibrary() {
 
   const updateHighlightColor = useCallback((highlightId: string | number, color: string) => {
     const id = String(highlightId);
+    const existing = snapshotRef.current.highlights.find((h) => String(h.id ?? h.text) === id);
+    if (!existing || existing.color === color) return;
+    if (uid) {
+      const stamps = readJson<Record<string, number>>(stampsStorageKey(uid), {});
+      const at = Math.max(Date.now(), (stamps[KEYS.highlight(id)] ?? 0) + 1);
+      stampImportedItems(uid, { highlights: [{ ...existing, color }] }, at);
+    }
     update((current) => ({
       ...current,
       highlights: current.highlights.map((h) =>
         String(h.id ?? h.text) === id ? { ...h, color } : h
       ),
     }));
-  }, [update]);
+  }, [update, uid]);
 
-  const saveNoteForLesson = useCallback(async (lessonId: string | number, text: string): Promise<void> => {
+  const saveNoteForLesson = useCallback(async (lessonId: string | number, text: string): Promise<NoteSaveResult> => {
+    if (!loaded.current || loadedUidRef.current !== (uid ?? null)) throw new LocalNoteSaveError();
     const id = String(lessonId);
     // حد أقصى لطول الملاحظة الواحدة (3,000 حرف) لحماية حجم المستند في السحابة من تجاوز سقف 1MiB
     const sanitizedText = text.length > 3_000 ? text.slice(0, 3_000) : text;
     // حفظ نص جديد يُنبّه الزائر للتسجيل؛ أما مسح ملاحظة قائمة فلا ينبّه
     const isClearing = !sanitizedText.trim() && Boolean(snapshotRef.current.notes[id]);
     if (!isClearing) nudgeLogin('الملاحظات');
-    update((current) => {
+    const persisted = update((current) => {
       const notes = { ...current.notes };
       if (sanitizedText.trim()) notes[id] = sanitizedText;
       else delete notes[id];
       return { ...current, notes };
     });
-    if (uid) await saveNoteToSubcollection(uid, id, sanitizedText);
+    if (!persisted) throw new LocalNoteSaveError();
+    if (cloudEnabled(uid)) return saveNoteToSubcollection(uid, id, sanitizedText);
+    return 'local';
   }, [update, nudgeLogin, uid]);
 
   // استعادة من ملف نسخة احتياطية — دمج محلي فقط
@@ -305,6 +322,7 @@ export function useUserLibrary() {
     notes: snapshot.notes,
     readLessons: snapshot.readLessons,
     isDataLoaded: loadedUid === (user?.uid ?? null),
+    storageFailed,
     toggleBookmark,
     toggleReadLesson,
     addHighlight,

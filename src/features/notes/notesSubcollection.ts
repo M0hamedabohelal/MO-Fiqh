@@ -2,6 +2,10 @@ import { getFirestore, isFirebaseConfigured } from '../../firebase/config';
 import type { Firestore } from 'firebase/firestore';
 import type * as FsMod from 'firebase/firestore';
 import { logError } from '../../utils/logError';
+import { cloudEnabled, getSyncEpoch } from '../../utils/librarySync';
+import type { NoteSaveResult } from './saveResult';
+
+const pendingWrites = new Map<string, Set<Promise<NoteSaveResult>>>();
 
 export interface NoteDoc {
   lessonId: number | string;
@@ -23,20 +27,35 @@ export function noteDocPath(uid: string, lessonId: number | string): string {
  * حفظ ملاحظة لمسألة معينة في المجموعة الفرعية (Subcollection)
  * لتفادي الوصول إلى سقف 1MB المخصص لمستند واحد في Firestore عند تدوين ملاحظات مطوّلة.
  */
-export async function saveNoteToSubcollection(
+export function saveNoteToSubcollection(
   uid: string,
   lessonId: number | string,
   text: string,
-): Promise<void> {
-  if (!uid) return;
+): Promise<NoteSaveResult> {
+  if (!cloudEnabled(uid)) return Promise.resolve('local');
+  const write = writeNote(uid, lessonId, text, getSyncEpoch(uid));
+  const pending = pendingWrites.get(uid) ?? new Set<Promise<NoteSaveResult>>();
+  pendingWrites.set(uid, pending);
+  pending.add(write);
+  const cleanup = () => {
+    pending.delete(write);
+    if (!pending.size) pendingWrites.delete(uid);
+  };
+  void write.then(cleanup, cleanup);
+  return write;
+}
+
+async function writeNote(uid: string, lessonId: number | string, text: string, epoch: number): Promise<NoteSaveResult> {
   const trimmed = text.trim();
   const { db, fs } = await getDb();
+  const allowed = () => cloudEnabled(uid) && getSyncEpoch(uid) === epoch;
+  if (!allowed()) return 'local';
   const ref = fs.doc(db, noteDocPath(uid, lessonId));
 
   if (!trimmed) {
     // نص فارغ يطابق رغبة الحذف
     await fs.deleteDoc(ref);
-    return;
+    return allowed() ? 'cloud' : 'local';
   }
 
   const payload: NoteDoc = {
@@ -46,6 +65,11 @@ export async function saveNoteToSubcollection(
   };
 
   await fs.setDoc(ref, payload);
+  if (!allowed()) {
+    await fs.deleteDoc(ref);
+    return 'local';
+  }
+  return 'cloud';
 }
 
 /**
@@ -64,6 +88,8 @@ export async function deleteNoteFromSubcollection(
 /** Delete every note document owned by this account, in Firestore-sized batches. */
 export async function deleteAllNotesFromSubcollection(uid: string): Promise<void> {
   if (!uid) return;
+  // Drain pre-pause writes and their compensating deletions before scanning.
+  await Promise.allSettled([...(pendingWrites.get(uid) ?? [])]);
   const { db, fs } = await getDb();
   const notes = await fs.getDocs(fs.collection(db, `users/${uid}/notes`));
 
@@ -117,8 +143,7 @@ export async function migrateLegacyNotesToSubcollection(
 
   for (const [lessonId, text] of entries) {
     try {
-      await saveNoteToSubcollection(uid, lessonId, text);
-      migratedCount++;
+      if (await saveNoteToSubcollection(uid, lessonId, text) === 'cloud') migratedCount++;
     } catch (err) {
       errors++;
       logError('notes.subcollection.migrate', err);

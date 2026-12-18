@@ -2,8 +2,27 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act, cleanup } from '@testing-library/react';
 import NotesCard from './NotesCard';
+import { LocalNoteSaveError } from '../../features/notes/saveResult';
 
 describe('NotesCard Component', () => {
+  it('فشل التخزين المحلي يبقي الخطأ والمسودة والتصدير متاحين حتى مع تحديث خارجي', async () => {
+    const onSave = vi.fn().mockRejectedValue(new LocalNoteSaveError());
+    const { rerender } = render(<NotesCard lessonId={1} note="قديم" onSave={onSave} />);
+    const input = screen.getByRole('textbox') as HTMLTextAreaElement;
+    fireEvent.change(input, { target: { value: 'مسودة مهمة' } });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /حفظ الملاحظات/ })); });
+    expect(screen.getByRole('alert').textContent).toContain('الذاكرة فقط');
+    expect(screen.queryByText('تم الحفظ بنجاح ✓')).toBeNull();
+    rerender(<NotesCard lessonId={1} note="تعديل خارجي" onSave={onSave} />);
+    expect(input.value).toBe('مسودة مهمة');
+    expect((screen.getByTitle('تصدير كـ PDF') as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('يسمي الحفظ المحلي صراحة عند إيقاف المزامنة أو العمل كضيف', async () => {
+    render(<NotesCard lessonId={1} onSave={vi.fn().mockResolvedValue('local')} />);
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /حفظ الملاحظات/ })); });
+    expect(screen.getByText('تم الحفظ على الجهاز ✓')).toBeTruthy();
+  });
   beforeEach(() => {
     vi.restoreAllMocks();
   });

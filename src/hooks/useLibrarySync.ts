@@ -1,4 +1,5 @@
-import { useEffect, useRef, useCallback, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useCallback, useSyncExternalStore, useState } from 'react';
+import { useOnlineStatus } from './useOnlineStatus';
 import { useAuth } from '../Components/Auth/AuthContext';
 import { isFirebaseConfigured } from '../firebase/config';
 import { logError } from '../utils/logError';
@@ -24,6 +25,7 @@ import {
   subscribeSyncDisabled,
   consumeLibraryResync,
   stampsStorageKey,
+  getSyncEpoch,
 } from '../utils/librarySync';
 import { registerBackgroundSync, onConnectivityRestored } from '../utils/backgroundSync';
 import type { HighlightItem } from '../types';
@@ -55,9 +57,27 @@ interface UseLibrarySyncArgs {
   onMerged: (merged: LibrarySyncInput) => void;
 }
 
-export function useLibrarySync({ ready, data, onMerged }: UseLibrarySyncArgs): void {
+export interface LibrarySyncStatus {
+  state: 'local' | 'paused' | 'waiting' | 'syncing' | 'synced' | 'offline' | 'error';
+  lastSuccessAt: number | null;
+}
+
+export function useLibrarySync({ ready, data, onMerged }: UseLibrarySyncArgs): LibrarySyncStatus {
   const { user } = useAuth();
   const uid = user?.uid ?? null;
+  const offline = useOnlineStatus();
+  const [evidence, setEvidence] = useState({ uid: '', epoch: -1, signature: '', at: 0, error: false });
+  const confirmCloud = useCallback((signature: string) => {
+    if (!uid || !cloudEnabled(uid)) return;
+    setEvidence({ uid, epoch: getSyncEpoch(uid), signature, at: Date.now(), error: false });
+  }, [uid]);
+  const reportFailure = useCallback(() => {
+    if (!uid || !cloudEnabled(uid)) return;
+    setEvidence((previous) => ({
+      ...previous, uid, epoch: getSyncEpoch(uid), signature: '', error: true,
+      at: previous.uid === uid ? previous.at : 0,
+    }));
+  }, [uid]);
 
   const stampsRef = useRef<Record<string, number>>({});
   const currentUidRef = useRef<string | null>(uid);
@@ -200,6 +220,7 @@ export function useLibrarySync({ ready, data, onMerged }: UseLibrarySyncArgs): v
     );
 
     const cloudSignature = librarySignature(cloud);
+    if (!fromCache && cloudSignature === librarySignature(local)) confirmCloud(cloudSignature);
     if (cloudSignature === lastPushedRef.current || cloudSignature === pendingPushSignatureRef.current) {
       return;
     }
@@ -207,6 +228,7 @@ export function useLibrarySync({ ready, data, onMerged }: UseLibrarySyncArgs): v
     const merged: SyncableLibrary = mergeLibraries(cloud, local);
     const localSignature = librarySignature(local);
     const mergedSignature = librarySignature(merged);
+    if (!fromCache && mergedSignature === cloudSignature) confirmCloud(cloudSignature);
 
     // حفظ وتحديث الأختام المدمجة محليًا مع تقليم الشواهد القديمة
     const cleanStamps = pruneTombstones(merged.updatedAt ?? {}, merged);
@@ -245,7 +267,7 @@ export function useLibrarySync({ ready, data, onMerged }: UseLibrarySyncArgs): v
         lastPushedRef.current = mergedSignature;
       }
     }
-  }, [uid]);
+  }, [uid, confirmCloud]);
   useEffect(() => { mergeAndApplyRef.current = mergeAndApply; }, [mergeAndApply]);
 
   // 1) مستمع حيّ على مستند المكتبة — يصل تعديل كل الأجهزة فورًا
@@ -253,6 +275,7 @@ export function useLibrarySync({ ready, data, onMerged }: UseLibrarySyncArgs): v
     if (!ready || !cloudEnabled(uid) || syncDisabled || !isFirebaseConfigured) return undefined;
     let cancelled = false;
     let unsubscribe: (() => void) | null = null;
+    const epoch = getSyncEpoch(uid);
 
     void (async () => {
       try {
@@ -261,13 +284,13 @@ export function useLibrarySync({ ready, data, onMerged }: UseLibrarySyncArgs): v
           import('firebase/firestore'),
         ]);
         const { db } = await getFirestore();
-        if (cancelled) return;
+        if (cancelled || !cloudEnabled(uid) || getSyncEpoch(uid) !== epoch) return;
         const ref = fs.doc(db, libraryDocPath(uid));
         unsubscribe = fs.onSnapshot(
           ref,
           (snap) => {
-            if (cancelled) return;
-            const fromCache = snap.metadata?.fromCache === true;
+            if (cancelled || !cloudEnabled(uid) || getSyncEpoch(uid) !== epoch) return;
+            const fromCache = snap.metadata?.fromCache === true || snap.metadata?.hasPendingWrites === true;
             const exists = snap.exists();
             // الخادم هو المرجع الوحيد لحالة المستند. الكاش يفيد بالبيانات، لا بالغياب.
             if (!fromCache) {
@@ -285,11 +308,17 @@ export function useLibrarySync({ ready, data, onMerged }: UseLibrarySyncArgs): v
           },
           (error) => {
             // رفض الصلاحيات ليس عطلًا: التطبيق يعمل محليًا بالكامل
-            if (!cancelled) logError('library.sync.listen', error);
+            if (!cancelled && getSyncEpoch(uid) === epoch) {
+              logError('library.sync.listen', error);
+              reportFailure();
+            }
           },
         );
       } catch (error) {
-        if (!cancelled) logError('library.sync.listen', error);
+        if (!cancelled && getSyncEpoch(uid) === epoch) {
+          logError('library.sync.listen', error);
+          reportFailure();
+        }
       }
     })();
 
@@ -297,7 +326,7 @@ export function useLibrarySync({ ready, data, onMerged }: UseLibrarySyncArgs): v
       cancelled = true;
       try { unsubscribe?.(); } catch { /* ignore */ }
     };
-  }, [ready, uid, syncDisabled, mergeAndApply]);
+  }, [ready, uid, syncDisabled, mergeAndApply, reportFailure]);
 
   // 2) الدفع عند تغيّر المحتوى — ذكي ومتكيف (300ms للمهام السريعة، 1000ms للملاحظات)
   const schedulePush = useCallback(() => {
@@ -324,6 +353,7 @@ export function useLibrarySync({ ready, data, onMerged }: UseLibrarySyncArgs): v
     const runUid = uid;
     const generation = generationRef.current;
     const clearEpoch = clearEpochRef.current;
+    const policyEpoch = getSyncEpoch(runUid);
 
     void (async () => {
       try {
@@ -334,6 +364,8 @@ export function useLibrarySync({ ready, data, onMerged }: UseLibrarySyncArgs): v
         const { db } = await getFirestore();
         // updatedAt: طابع زمني لكل مفتاح قابل للاستبدال أو الحذف — أساس حلّ التعارض
         const now = Date.now();
+        if (generationRef.current !== generation || currentUidRef.current !== runUid
+          || getSyncEpoch(runUid) !== policyEpoch || !cloudEnabled(runUid)) return;
         const prev = previousDataRef.current;
         const stamps = computePushStamps(payload, prev, stampsRef.current, now);
 
@@ -345,7 +377,8 @@ export function useLibrarySync({ ready, data, onMerged }: UseLibrarySyncArgs): v
         if (uid) safeSet(stampsStorageKey(uid), JSON.stringify(cleanStamps));
 
         // مسح البيانات بدأ أثناء تجهيز الدفعة: لا تكتب شيئًا أصلًا
-        if (clearEpochRef.current !== clearEpoch || isSyncDisabled(runUid)) return;
+        if (generationRef.current !== generation || currentUidRef.current !== runUid) return;
+        if (clearEpochRef.current !== clearEpoch || getSyncEpoch(runUid) !== policyEpoch || isSyncDisabled(runUid)) return;
 
         await fs.setDoc(
           fs.doc(db, libraryDocPath(runUid)),
@@ -361,7 +394,7 @@ export function useLibrarySync({ ready, data, onMerged }: UseLibrarySyncArgs): v
         );
 
         // مسح البيانات اكتمل والكتابة وصلت بعده: احذف ما كتبناه بدل إحياء المستند
-        if (clearEpochRef.current !== clearEpoch || isSyncDisabled(runUid)) {
+        if (clearEpochRef.current !== clearEpoch || getSyncEpoch(runUid) !== policyEpoch || isSyncDisabled(runUid)) {
           try { await fs.deleteDoc(fs.doc(db, libraryDocPath(runUid))); } catch { /* الحذف القادم سيكرره */ }
           return;
         }
@@ -374,10 +407,12 @@ export function useLibrarySync({ ready, data, onMerged }: UseLibrarySyncArgs): v
         lastPushedRef.current = signature;
         pendingPushSignatureRef.current = '';
         retryCountRef.current = 0;
+        confirmCloud(signature);
       } catch (error) {
         // فشل دفعة حساب سابق بعد تبديل الحساب: لا تلمس مراجع الحساب الجديد ولا تعِد الجدولة
         if (generationRef.current !== generation || currentUidRef.current !== runUid) return;
         logError('library.sync.push', error);
+        if (getSyncEpoch(runUid) === policyEpoch) reportFailure();
         // في حال فشل الكتابة (أوفلاين/حصة): لا نقدّم previousDataRef حتى تظل المحذوفات محفوظة
         lastPushedRef.current = '';
         pendingPushSignatureRef.current = '';
@@ -403,7 +438,7 @@ export function useLibrarySync({ ready, data, onMerged }: UseLibrarySyncArgs): v
         }
       }
     })();
-  }, [uid]);
+  }, [uid, confirmCloud, reportFailure]);
   useEffect(() => { schedulePushRef.current = schedulePush; }, [schedulePush]);
 
   // استعادة الاتصال: إعادة محاولة الدفع فور عودة الشبكة دون انتظار انقضاء مدة التراجع الأسي
@@ -475,7 +510,7 @@ export function useLibrarySync({ ready, data, onMerged }: UseLibrarySyncArgs): v
           // طلب بدأ لحساب سابق ثم تبدّل الحساب/أُغلق الأثر: نتيجته تخص حسابًا آخر،
           // وتطبيقها هنا يسرب مكتبة المستخدم السابق إلى الحساب الحالي.
           if (cancelled || generationRef.current !== generation || currentUidRef.current !== uid) return;
-          const fromCache = snap.metadata?.fromCache === true;
+          const fromCache = snap.metadata?.fromCache === true || snap.metadata?.hasPendingWrites === true;
           if (!fromCache) {
             serverStateKnownRef.current = true;
             cacheMissingRef.current = false;
@@ -494,4 +529,16 @@ export function useLibrarySync({ ready, data, onMerged }: UseLibrarySyncArgs): v
       window.removeEventListener('focus', onVisible);
     };
   }, [ready, uid, syncDisabled, mergeAndApply]);
+
+  const currentEvidence = uid !== null && evidence.uid === uid && evidence.epoch === getSyncEpoch(uid);
+  const signature = librarySignature(toSyncable(data, {}));
+  const state: LibrarySyncStatus['state'] = !uid ? 'local'
+    : syncDisabled ? 'paused'
+    : offline ? 'offline'
+    : !isFirebaseConfigured ? 'error'
+    : !ready ? 'waiting'
+    : currentEvidence && evidence.error ? 'error'
+    : currentEvidence && evidence.signature === signature ? 'synced'
+    : currentEvidence ? 'syncing' : 'waiting';
+  return { state, lastSuccessAt: currentEvidence && evidence.at ? evidence.at : null };
 }

@@ -46,18 +46,24 @@ export const libraryDocPath = (uid: string): string => `users/${uid}/data/librar
 
 export const syncDisabledKey = (uid: string): string => 'library_sync_disabled_' + uid;
 
+const syncEpochs = new Map<string, number>();
+const failedPauseWrites = new Set<string>();
+export const getSyncEpoch = (uid: string): number => syncEpochs.get(uid) ?? 0;
+
 /** هل المزامنة معطلة لهذا المستخدم؟ (مثلاً بعد مسح البيانات السحابية لحق النسيان) */
 export const isSyncDisabled = (uid: string | null | undefined): boolean => {
   if (!uid) return false;
-  return safeGet(syncDisabledKey(uid)) === 'true';
+  return failedPauseWrites.has(uid) || safeGet(syncDisabledKey(uid)) === 'true';
 };
 
 /** تفعيل أو تعطيل المزامنة السحابية للمستخدم مع إشعار الأحداث للتبويبات الحالية */
 export const setSyncDisabled = (uid: string, disabled: boolean): void => {
   if (!uid) return;
   if (disabled) {
-    safeSet(syncDisabledKey(uid), 'true');
+    syncEpochs.set(uid, getSyncEpoch(uid) + 1);
+    if (!safeSet(syncDisabledKey(uid), 'true')) failedPauseWrites.add(uid);
   } else {
+    failedPauseWrites.delete(uid);
     safeRemove(syncDisabledKey(uid));
   }
   if (typeof window !== 'undefined') {
@@ -95,7 +101,20 @@ export const consumeLibraryResync = (uid: string | null | undefined): boolean =>
 export const subscribeSyncDisabled = (callback: () => void): (() => void) => {
   if (typeof window === 'undefined') return () => {};
   window.addEventListener('library_sync_disabled_change', callback);
-  return () => window.removeEventListener('library_sync_disabled_change', callback);
+  const onStorage = (event: StorageEvent): void => {
+    if (event.key?.startsWith('library_sync_disabled_')) {
+      const uid = event.key.slice('library_sync_disabled_'.length);
+      if (event.newValue === 'true') {
+        syncEpochs.set(uid, getSyncEpoch(uid) + 1);
+      }
+      callback();
+    }
+  };
+  window.addEventListener('storage', onStorage);
+  return () => {
+    window.removeEventListener('library_sync_disabled_change', callback);
+    window.removeEventListener('storage', onStorage);
+  };
 };
 
 /** هل المزامنة ممكنة؟ بلا معرف مستخدم أو إن كانت معطلة صراحة لا مساس بالسحابة */
@@ -116,6 +135,11 @@ export const ts = (lib: SyncableLibrary, key: string): number => {
 };
 
 export const byId = (h: HighlightItem): string => String(h?.id ?? h?.text ?? '');
+
+export const highlightSignature = (h: HighlightItem): string => JSON.stringify([
+  byId(h), String(h.lessonId), h.text, h.color ?? '',
+  h.bookName ?? '', h.chapterName ?? '', h.title ?? '',
+]);
 
 /** مفتاح أختام الحساب المحلية — مصدر واحد يمنع انفصال المزامنة عن الترحيل */
 export const stampsStorageKey = (uid: string): string => `library_stamps_v1_${uid}`;
@@ -362,7 +386,7 @@ export function librarySignature(lib: SyncableLibrary): string {
     `b:${[...(lib.bookmarks ?? [])].map(String).sort().join(',')}`,
     `r:${[...(lib.readLessons ?? [])].map(String).sort().join(',')}`,
     `n:${Object.entries(lib.notes ?? {}).sort(([x], [y]) => x.localeCompare(y)).map(([k, v]) => `${k}=${v}`).join('|')}`,
-    `h:${(lib.highlights ?? []).map(byId).sort().join(',')}`,
+    `h:${JSON.stringify((lib.highlights ?? []).map(highlightSignature).sort())}`,
     `t:${(lib as SyncableLibrary & { theme?: string }).theme ?? ''}`,
     `s:${stopMarksParts}`,
   ];

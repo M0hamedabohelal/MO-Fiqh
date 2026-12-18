@@ -1,6 +1,6 @@
 import type { HighlightItem } from '../../types';
 import type { StopMarkMap } from '../stopMarks';
-import { KEYS, byId } from '../../utils/librarySync';
+import { KEYS, byId, highlightSignature } from '../../utils/librarySync';
 import type { SyncableLibrary } from './index';
 
 // ─── ثوابت المزامنة ───
@@ -70,8 +70,9 @@ export function computePushStamps(
   payload.highlights.forEach((h: HighlightItem) => {
     const hid = byId(h);
     const key = KEYS.highlight(hid);
-    if (!prev.highlights.some((curr) => byId(curr) === hid) || !(key in next)) {
-      next[key] = now;
+    const previous = prev.highlights.find((curr) => byId(curr) === hid);
+    if (!previous || highlightSignature(previous) !== highlightSignature(h) || !(key in next)) {
+      next[key] = Math.max(now, (next[key] ?? 0) + 1);
     }
   });
   (prev.highlights ?? []).forEach((h: HighlightItem) => {

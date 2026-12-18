@@ -9,6 +9,7 @@ import {
   migrateLegacyNotesToSubcollection,
 } from './index';
 import type { NoteDoc } from './index';
+import { setSyncDisabled } from '../../utils/librarySync';
 
 const mockDoc = vi.fn((_db, path) => ({ path }));
 const mockSetDoc = vi.fn<(_ref: unknown, _payload: NoteDoc) => Promise<void>>(async () => {});
@@ -37,6 +38,43 @@ vi.mock('../../firebase/config', () => ({
 describe('Notes Subcollection Service', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    localStorage.clear();
+    setSyncDisabled('user_1', false);
+  });
+
+  it('لا يكتب بعد الإيقاف حتى أثناء انتظار تهيئة قاعدة البيانات', async () => {
+    const saving = saveNoteToSubcollection('user_1', 10, 'مسودة');
+    setSyncDisabled('user_1', true);
+    expect(await saving).toBe('local');
+    expect(mockSetDoc).not.toHaveBeenCalled();
+    expect(await saveNoteToSubcollection('user_1', 10, 'بعد المسح')).toBe('local');
+    expect(mockSetDoc).not.toHaveBeenCalled();
+  });
+
+  it('المسح ينتظر الكتابة الجارية ولا يترك ملاحظة أُنشئت بعده', async () => {
+    let resolveWrite!: () => void;
+    mockSetDoc.mockImplementationOnce(() => new Promise<void>((resolve) => { resolveWrite = resolve; }));
+    const saving = saveNoteToSubcollection('user_1', 10, 'قبل المسح');
+    await vi.waitFor(() => expect(mockSetDoc).toHaveBeenCalledTimes(1));
+    setSyncDisabled('user_1', true);
+    mockGetDocs.mockResolvedValueOnce({ docs: [] });
+    const clearing = deleteAllNotesFromSubcollection('user_1');
+    await Promise.resolve();
+    expect(mockGetDocs).not.toHaveBeenCalled();
+    resolveWrite();
+    expect(await saving).toBe('local');
+    await clearing;
+    expect(mockDeleteDoc).toHaveBeenCalledWith({ path: 'users/user_1/notes/10' });
+    expect(mockGetDocs).toHaveBeenCalledTimes(1);
+  });
+
+  it('الإيقاف ثم الاستئناف لا يسمح لعملية بدأت في جيل قديم بالكتابة', async () => {
+    const saving = saveNoteToSubcollection('user_1', 10, 'قديم');
+    setSyncDisabled('user_1', true);
+    setSyncDisabled('user_1', false);
+    expect(await saving).toBe('local');
+    expect(mockSetDoc).not.toHaveBeenCalled();
+    expect(await saveNoteToSubcollection('user_1', 10, 'جديد')).toBe('cloud');
   });
 
   it('يبني مسار مستند الملاحظة بدقة', () => {

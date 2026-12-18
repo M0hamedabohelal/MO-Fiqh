@@ -7,10 +7,16 @@ const authState: { user: { uid: string } | null; authLoading: boolean } = { user
 vi.mock('../Components/Auth/AuthContext', () => ({ useAuth: () => authState }));
 
 import { useUserLibrary } from './useUserLibrary';
+import { setSyncDisabled } from '../utils/librarySync';
+import { LocalNoteSaveError } from '../features/notes/saveResult';
+const saveCloudNote = vi.hoisted(() => vi.fn(async () => 'cloud' as const));
+vi.mock('../features/notes', () => ({ saveNoteToSubcollection: saveCloudNote }));
 
 const GUEST_KEYS = ['guest_bookmarks', 'guest_highlights', 'guest_notes', 'guest_readLessons'];
 
 beforeEach(() => {
+  vi.restoreAllMocks();
+  saveCloudNote.mockClear();
   localStorage.clear();
   authState.user = null;
   authState.authLoading = false;
@@ -63,6 +69,59 @@ describe('useUserLibrary — ضيف', () => {
 });
 
 describe('useUserLibrary — حساب', () => {
+  it('يحفظ الملاحظة محليًا فقط بعد إيقاف المزامنة', async () => {
+    authState.user = { uid: 'paused-user' };
+    setSyncDisabled('paused-user', true);
+    const { result } = renderHook(() => useUserLibrary());
+    await act(async () => {
+      expect(await result.current.saveNoteForLesson(1, 'محلية')).toBe('local');
+    });
+    expect(saveCloudNote).not.toHaveBeenCalled();
+    expect(JSON.parse(localStorage.getItem('library_local_v1_paused-user')!).notes['1']).toBe('محلية');
+    setSyncDisabled('paused-user', false);
+  });
+
+  it.each([null, 'storage-user'])('يكشف فشل التخزين ويحتفظ بالمسودة دون ادعاء حفظ: %s', async (uid) => {
+    authState.user = uid ? { uid } : null;
+    const { result, unmount } = renderHook(() => useUserLibrary());
+    await act(async () => { await result.current.saveNoteForLesson(1, 'قديم'); });
+    const spy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('QuotaExceededError'); });
+    await act(async () => {
+      await expect(result.current.saveNoteForLesson(1, 'مسودة غير محفوظة')).rejects.toBeInstanceOf(LocalNoteSaveError);
+    });
+    expect(result.current.storageFailed).toBe(true);
+    expect(result.current.notes['1']).toBe('مسودة غير محفوظة');
+    spy.mockRestore();
+    unmount();
+    const reloaded = renderHook(() => useUserLibrary());
+    expect(reloaded.result.current.notes['1']).toBe('قديم');
+    await act(async () => { await reloaded.result.current.saveNoteForLesson(1, 'أعيد الحفظ'); });
+    expect(reloaded.result.current.storageFailed).toBe(false);
+    reloaded.unmount();
+    const verified = renderHook(() => useUserLibrary());
+    expect(verified.result.current.notes['1']).toBe('أعيد الحفظ');
+    verified.unmount();
+  });
+
+  it('يضع ختمًا جديدًا عند تغيير لون الفائدة', async () => {
+    authState.user = { uid: 'color-user' };
+    localStorage.setItem('library_local_v1_color-user', JSON.stringify({
+      bookmarks: [],
+      highlights: [{ id: 'h1', lessonId: 1, text: 'فائدة', color: 'yellow' }],
+      notes: {},
+      readLessons: [],
+    }));
+    const { result, unmount } = renderHook(() => useUserLibrary());
+    await waitFor(() => expect(result.current.highlights[0]?.color).toBe('yellow'));
+
+    const before = Date.now();
+    act(() => result.current.updateHighlightColor('h1', 'green'));
+
+    expect(result.current.highlights[0]?.color).toBe('green');
+    const stamps = JSON.parse(localStorage.getItem('library_stamps_v1_color-user')!);
+    expect(stamps['hl:h1']).toBeGreaterThanOrEqual(before);
+    unmount();
+  });
   it('يدمج بيانات الضيف مرة واحدة ثم يمسح مفاتيح الضيف', async () => {
     authState.user = { uid: 'user-A' };
     localStorage.setItem('guest_bookmarks', JSON.stringify(['1']));

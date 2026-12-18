@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { FiEdit3, FiSave, FiDownload } from 'react-icons/fi';
 import { motion } from 'framer-motion';
+import { LocalNoteSaveError, type NoteSaveResult } from '../../features/notes/saveResult';
 
 interface NotesCardProps {
   lessonId: number | string;
@@ -8,13 +9,14 @@ interface NotesCardProps {
   bookName?: string;
   chapterName?: string;
   note?: string;
-  onSave: (lessonId: number | string, text: string) => void | Promise<void>;
+  onSave: (lessonId: number | string, text: string) => void | Promise<void | NoteSaveResult>;
 }
 
 const NotesCard = ({ lessonId, lessonTitle, bookName, chapterName, note, onSave }: NotesCardProps) => {
   const [text, setText] = useState(note || '');
   const [prevSnapshot, setPrevSnapshot] = useState<{ lessonId: number | string; note: string }>({ lessonId, note: note || '' });
   const [saved, setSaved] = useState(false);
+  const [savedLocally, setSavedLocally] = useState(false);
   const [saving, setSaving] = useState(false);
   // تنبيه داخلي بدل alert() — يظهر داخل البطاقة ويختفي تلقائيًا
   const [notice, setNotice] = useState<string | null>(null);
@@ -31,8 +33,9 @@ const NotesCard = ({ lessonId, lessonTitle, bookName, chapterName, note, onSave 
   // المطابقة كنصوص — اختلاف النوع (رقم/نص) بين التحديثات كان يمسح مسودة المستخدم خطأً
   // ضبط مشتق أثناء الريندر (النمط الموصى به من React لهذه الحالة) — مع key من الأب لكل مسألة
   if (String(prevSnapshot.lessonId) !== String(lessonId) || prevSnapshot.note !== (note || '')) {
+    const changedLesson = String(prevSnapshot.lessonId) !== String(lessonId);
+    if (changedLesson || text === prevSnapshot.note) setText(note || '');
     setPrevSnapshot({ lessonId, note: note || '' });
-    setText(note || '');
   }
 
   const handleSave = async () => {
@@ -41,11 +44,13 @@ const NotesCard = ({ lessonId, lessonTitle, bookName, chapterName, note, onSave 
     setSaved(false);
     setNotice(null);
     try {
-      await onSave(lessonId, text);
+      const result = await onSave(lessonId, text);
+      setSavedLocally(result === 'local');
       setSaved(true);
       setTimeout(() => setSaved(false), 2000);
-    } catch {
-      flashNotice('تعذّر حفظ الملاحظة سحابيًا. بقي النص على هذا الجهاز؛ تحقق من الاتصال ثم أعد المحاولة.');
+    } catch (error) {
+      if (noticeTimer.current) clearTimeout(noticeTimer.current);
+      setNotice(error instanceof LocalNoteSaveError ? error.message : 'تعذّر حفظ الملاحظة سحابيًا. أبقِ على النص ثم أعد المحاولة أو صدّر الملاحظة.');
     } finally {
       setSaving(false);
     }
@@ -185,7 +190,7 @@ const NotesCard = ({ lessonId, lessonTitle, bookName, chapterName, note, onSave 
           transition: 'all 0.3s ease'
         }}
       >
-        {saving ? 'جارٍ الحفظ...' : saved ? 'تم الحفظ بنجاح ✓' : <><FiSave className="ms-2" /> حفظ الملاحظات</>}
+        {saving ? 'جارٍ الحفظ...' : saved ? (savedLocally ? 'تم الحفظ على الجهاز ✓' : 'تم الحفظ بنجاح ✓') : <><FiSave className="ms-2" /> حفظ الملاحظات</>}
       </button>
     </motion.div>
   );
