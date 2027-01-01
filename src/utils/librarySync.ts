@@ -176,9 +176,13 @@ export const stampImportedItems = (
 export const readLocalStamps = (uid: string): Record<string, number> =>
   safeParse<Record<string, number>>(safeGet(stampsStorageKey(uid)), {});
 
-// تعديلات سبقت أول مزامنة للحساب على هذا الجهاز. لا تُحفظ في مفتاح الأختام لأن وجود
-// أختام محفوظة مع غياب المستند السحابي يعني «مُسحت البيانات»، فتتوقف مزامنة حساب جديد خطأً.
-const preSyncEdits = new Map<string, Record<string, number>>();
+/**
+ * هل سبق أن كان لهذا الحساب مستند سحابي يعرفه هذا الجهاز؟ عندها فقط يعني غيابه «مُسح عمدًا».
+ * كل دمج مع السحابة ورفع ناجح يحفظ ختم الثيم، في كل الإصدارات منذ بدء حفظ الأختام. أما
+ * استيراد بيانات الزائر وتعديلات ما قبل أول مزامنة فأختام بلا ختم ثيم. الاكتفاء بوجود أي ختم
+ * كان يوقف مزامنة كل حساب جديد لزائر جمع بيانات قبله.
+ */
+export const hasSyncedBefore = (stamps: Record<string, number>): boolean => KEYS.theme in stamps;
 
 /**
  * يختم تعديل المستخدم أو حذفه لحظة وقوعه، قبل أي اعتماد على الشبكة.
@@ -188,20 +192,61 @@ const preSyncEdits = new Map<string, Record<string, number>>();
  */
 export const stampLocalEdit = (uid: string | null | undefined, key: string, now = Date.now()): void => {
   if (!uid) return;
-  const stored = readLocalStamps(uid);
-  const everSynced = Object.keys(stored).length > 0;
-  const stamps = everSynced ? stored : preSyncEdits.get(uid) ?? {};
+  const stamps = readLocalStamps(uid);
   stamps[key] = Math.max(now, (stamps[key] ?? 0) + 1);
-  if (everSynced) safeSet(stampsStorageKey(uid), JSON.stringify(stamps));
-  else preSyncEdits.set(uid, stamps);
+  safeSet(stampsStorageKey(uid), JSON.stringify(stamps));
 };
 
-/** يسلّم أختام ما قبل أول مزامنة مرة واحدة */
-export const takePreSyncEdits = (uid: string): Record<string, number> => {
-  const edits = preSyncEdits.get(uid) ?? {};
-  preSyncEdits.delete(uid);
-  return edits;
+// ─── ملاحظات الزائر عند دخول حساب له بيانات سحابية ───
+const GUEST_NOTE_MARK = '\n\n[ملاحظة سابقة]: ';
+const guestNotesKey = (uid: string): string => `library_guest_notes_v1_${uid}`;
+
+/** يجمع نص الحساب ونص الزائر للمسألة نفسها بلا فقد ولا تكرار */
+export const combineNotes = (account: string, guest: string): string => {
+  const [a, g] = [account.trim(), guest.trim()];
+  if (!a || g.includes(a)) return g || a;
+  return !g || a.includes(g) ? a : `${a}${GUEST_NOTE_MARK}${g}`;
 };
+
+/**
+ * يتذكر ملاحظات الزائر المستوردة حتى أول لقطة من الخادم. الاستيراد يختمها «الآن»، فلولا ذلك
+ * لفازت على نص الحساب السحابي للمسألة نفسها ومحته، والزائر لم يره أصلًا.
+ */
+export const rememberGuestNotes = (uid: string, notes: Record<string, string>): boolean => {
+  if (Object.keys(notes).length === 0) return true;
+  const pending = safeParse<Record<string, string>>(safeGet(guestNotesKey(uid)), {});
+  return safeSet(guestNotesKey(uid), JSON.stringify({ ...pending, ...notes }));
+};
+
+/** يسلّم ملاحظات الزائر المعلقة مرة واحدة */
+export const takeGuestNotes = (uid: string): Record<string, string> => {
+  const pending = safeParse<Record<string, string>>(safeGet(guestNotesKey(uid)), {});
+  safeRemove(guestNotesKey(uid));
+  return pending;
+};
+
+/** نسخة محلية تجمع فيها كل ملاحظة استوردها الزائر مع النص السحابي الحالي للمسألة نفسها */
+export function reconcileGuestNotes(
+  local: SyncableLibrary,
+  cloud: SyncableLibrary,
+  guestNotes: Record<string, string>,
+  now = Date.now(),
+): SyncableLibrary {
+  const notes = { ...local.notes };
+  const updatedAt = { ...local.updatedAt };
+  for (const [id, guestText] of Object.entries(guestNotes)) {
+    const [current, cloudText] = [notes[id], cloud.notes[id]];
+    if (!current || !cloudText?.trim()) continue;
+    // نص لم يُلمس منذ الاستيراد: نأخذ نص الزائر وحده، لأن ما قبله نسخة محلية قد تكون أقدم من السحابة
+    const untouched = current.endsWith(`${GUEST_NOTE_MARK}${guestText.trim()}`);
+    const combined = combineNotes(cloudText, untouched ? guestText : current);
+    if (combined === current) continue;
+    notes[id] = combined;
+    const key = KEYS.note(id);
+    updatedAt[key] = Math.max(now, ts(cloud, key) + 1, ts(local, key) + 1);
+  }
+  return { ...local, notes, updatedAt };
+}
 
 export const TOMBSTONE_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 export const MAX_TOMBSTONES = 500;

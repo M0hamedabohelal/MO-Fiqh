@@ -7,7 +7,7 @@ const authState: { user: { uid: string } | null; authLoading: boolean } = { user
 vi.mock('../Components/Auth/AuthContext', () => ({ useAuth: () => authState }));
 
 import { useUserLibrary } from './useUserLibrary';
-import { setSyncDisabled } from '../utils/librarySync';
+import { hasSyncedBefore, setSyncDisabled } from '../utils/librarySync';
 import { LocalNoteSaveError } from '../features/notes/saveResult';
 const saveCloudNote = vi.hoisted(() => vi.fn(async () => 'cloud' as const));
 vi.mock('../features/notes', () => ({ saveNoteToSubcollection: saveCloudNote }));
@@ -253,11 +253,11 @@ describe('useUserLibrary — حساب', () => {
       expect(stampsNow()['note:1']).toBe(ahead + 1);
     });
 
-    it('قبل أول مزامنة لا يُنشأ مفتاح الأختام (وجوده يعني أن المستند كان موجودًا)', async () => {
+    it('قبل أول مزامنة يُحفظ ختم التعديل دون أن يبدو الحساب متزامنًا سابقًا', async () => {
       const result = await open({});
-      localStorage.removeItem(KEY);
       act(() => result.current.toggleBookmark('7'));
-      expect(localStorage.getItem(KEY)).toBeNull();
+      expect(Object.keys(stampsNow())).toEqual(['bm:7']);
+      expect(hasSyncedBefore(stampsNow())).toBe(false);
     });
   });
 });

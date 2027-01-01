@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useAuth } from '../Components/Auth/AuthContext';
 import { safeGet, safeSet, safeRemove } from '../utils/safeStorage';
-import { stampImportedItems, cloudEnabled, stampsStorageKey, stampLocalEdit, byId, KEYS } from '../utils/librarySync';
+import { stampImportedItems, cloudEnabled, stampsStorageKey, stampLocalEdit, rememberGuestNotes, combineNotes, byId, KEYS } from '../utils/librarySync';
 import { requireLogin } from '../utils/guestPrompt';
 import { saveNoteToSubcollection } from '../features/notes';
 import { LocalNoteSaveError, type NoteSaveResult } from '../features/notes/saveResult';
@@ -87,16 +87,7 @@ function unionLibrary(a: LibrarySnapshot, b: LibrarySnapshot): LibrarySnapshot {
   // دمج الملاحظات بأمان دون فقدان أي نص في حال وجود ملاحظة في كليهما لنفس المسألة
   const notes: Record<string, string> = { ...a.notes };
   for (const [id, bText] of Object.entries(b.notes || {})) {
-    if (!bText || !bText.trim()) continue;
-    const aText = notes[id];
-    if (!aText || !aText.trim()) {
-      notes[id] = bText.trim();
-    } else if (aText.trim() !== bText.trim()) {
-      if (!aText.includes(bText.trim())) {
-        const mergedText = `${aText.trim()}\n\n[ملاحظة سابقة]: ${bText.trim()}`;
-        notes[id] = mergedText.length > 3_000 ? mergedText.slice(0, 3_000) : mergedText;
-      }
-    }
+    if (bText?.trim()) notes[id] = combineNotes(notes[id] ?? '', bText);
   }
 
   return {
@@ -165,7 +156,7 @@ export function useUserLibrary() {
       // لا نحذف نسخة الضيف إلا بعد نجاح كتابة الحساب: فشل التخزين (مساحة ممتلئة/
       // وضع خاص) كان يعني حذف بيانات الضيف نهائيًا مع فشل حفظها في الحساب.
       next = unionLibrary(account, guest);
-      if (safeSet(accountKey(uid), JSON.stringify(next))) {
+      if (rememberGuestNotes(uid, guest.notes) && safeSet(accountKey(uid), JSON.stringify(next))) {
         // ختم العناصر المستوردة الآن حتى لا يبتلعها شاهد حذف سحابي أقدم
         stampImportedItems(uid, guest);
         Object.values(GUEST_KEYS).forEach(safeRemove);

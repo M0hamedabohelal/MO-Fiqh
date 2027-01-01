@@ -2,6 +2,7 @@ import { lazy, Suspense, useState } from 'react';
 import { FiUser } from 'react-icons/fi';
 import ErrorState, { RetryButton } from '../UI/ErrorState';
 import { OfflineBanner } from '../UI/OfflineBanner';
+import { SyncNotice } from '../UI/SyncNotice';
 import { motion, AnimatePresence, MotionConfig } from 'framer-motion';
 
 import Topbar from '../Header/Topbar';
@@ -112,6 +113,7 @@ const AppLayout = () => {
       }}
     >
       <OfflineBanner onReconnected={() => { void reloadFromCloud(false); }} />
+      <SyncNotice />
       <header role="banner">
         <Topbar
           theme={theme}
