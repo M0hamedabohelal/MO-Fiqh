@@ -6,6 +6,7 @@ import {
   FiYoutube,
   FiUser,
   FiBookmark,
+  FiFlag,
 } from 'react-icons/fi';
 import type { User } from 'firebase/auth';
 import logo from '../../assets/logo-circle.webp';
@@ -16,6 +17,9 @@ import { triggerHaptic } from '../../utils/haptics';
 
 interface HeroSectionProps {
   onStartBrowsing: () => void;
+  /** لم يقرأ شيئًا بعد: يُعرض له مدخل «ابدأ من هنا» بدل «متابعة» */
+  isNewLearner: boolean;
+  onStartHere: () => void;
   stopLessonTitle?: string;
   onContinueStopMark: () => void;
   onOpenLogin: () => void;
@@ -24,6 +28,8 @@ interface HeroSectionProps {
 
 const HeroSection = ({
   onStartBrowsing,
+  isNewLearner,
+  onStartHere,
   stopLessonTitle,
   onContinueStopMark,
   onOpenLogin,
@@ -171,6 +177,31 @@ const HeroSection = ({
               <span className={styles['btn-cta-text']}>تصفّح أبواب الفقه الآن</span>
               <FiArrowLeft size={20} className={styles['btn-cta-arrow']} />
             </button>
+
+            {/* مدخل المبتدئ: أول مسألة مباشرة بلا حساب ولا اختيار كتاب */}
+            {isNewLearner && (
+              <button
+                className={styles['resume-card']}
+                style={{ marginTop: 0 }}
+                onClick={() => {
+                  triggerHaptic('light');
+                  onStartHere();
+                }}
+                type="button"
+              >
+                <span className={styles['resume-header']}>
+                  <span className={styles['resume-badge']}>
+                    <FiFlag size={14} />
+                    <span>جديد هنا؟</span>
+                  </span>
+                  <span className={styles['resume-action']}>
+                    <span>المسألة الأولى</span>
+                    <FiArrowLeft size={14} />
+                  </span>
+                </span>
+                <span className={styles['resume-text']}>ابدأ من هنا: أول درس، بلا تسجيل دخول</span>
+              </button>
+            )}
 
             <div className={styles['secondary-row']}>
               <a

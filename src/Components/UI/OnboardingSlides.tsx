@@ -5,8 +5,9 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { FiX, FiArrowLeft, FiArrowRight } from 'react-icons/fi';
 import { markOnboardingDone } from '../../utils/safeStorage';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
+import { hasFinePointer } from '../../utils/inputDevice';
 
-const SLIDES = [
+const SLIDES: { emoji: string; title: string; body: string; desktopBody?: string; color: string }[] = [
   {
     emoji: '📖',
     title: 'أهلاً بك في يَسِّر',
@@ -22,7 +23,8 @@ const SLIDES = [
   {
     emoji: '⚡',
     title: 'تصفح بسرعة',
-    body: 'استخدم البحث (Ctrl+K) للوصول لأي مسألة فوراً، أو استعن بالفهرس العائم أثناء القراءة للقفز بين المسائل.',
+    body: 'اضغط زر البحث للوصول لأي مسألة فوراً، أو استعن بالفهرس العائم أثناء القراءة للقفز بين المسائل.',
+    desktopBody: 'استخدم البحث (Ctrl+K) للوصول لأي مسألة فوراً، أو استعن بالفهرس العائم أثناء القراءة للقفز بين المسائل.',
     color: '#27ae60',
   },
 ];
@@ -149,7 +151,7 @@ const OnboardingSlides = ({ onDone }: OnboardingSlidesProps) => {
               fontSize: '0.95rem',
               marginBottom: '2rem',
             }}>
-              {slide.body}
+              {(hasFinePointer() && slide.desktopBody) || slide.body}
             </p>
           </motion.div>
         </AnimatePresence>

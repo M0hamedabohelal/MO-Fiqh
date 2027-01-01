@@ -298,6 +298,21 @@ test.describe('المسارات الحرجة', () => {
     await expect(page.locator('meta[property="og:url"]')).toHaveAttribute('content', /\/lessons\/5\/$/);
   });
 
+  test('25) مدخل المبتدئ: «ابدأ من هنا» بلا تسجيل دخول يفتح المسألة الأولى، والكتب القادمة منفصلة', async ({ page }) => {
+    const errors = collectErrors(page);
+    await page.goto('/#/hero');
+    await page.getByRole('button', { name: /ابدأ من هنا/ }).click();
+    await expect(page).toHaveURL(/#\/lesson\/1$/);
+    await expect(page.getByRole('textbox', { name: 'ملاحظاتك حول هذه المسألة' })).toBeVisible({ timeout: 30_000 });
+
+    await openBooks(page);
+    await expect(page.getByRole('button', { name: /ابدأ من هنا/ })).toBeVisible();
+    const upcoming = page.getByRole('region', { name: /كتب قادمة/ });
+    await expect(upcoming.getByText('كتاب الزكاة')).toBeVisible();
+    await expect(upcoming.getByText(TRI)).toHaveCount(0);
+    expect(errors, errors.join('\n')).toEqual([]);
+  });
+
   // 10. اختبار وضع الأوفلاين (PWA Offline Capability):
   // التحقق من أن التطبيق يعمل من الكاش المحلي بلا اتصال بالشبكة حتى بعد إغلاقه وفتحه من جديد
   test('10) وضع عدم الاتصال (Offline Mode): التطبيق يعمل ويتصفح المحتوى بلا اتصال بالإنترنت', async ({ context, page }) => {

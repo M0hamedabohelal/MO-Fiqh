@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
 import OnboardingSlides from './OnboardingSlides';
@@ -18,6 +18,7 @@ describe('OnboardingSlides', () => {
   afterEach(() => {
     cleanup();
     localStorage.clear();
+    vi.unstubAllGlobals();
   });
 
   it('يعرض حوارًا مسمى ويحصر التركيز', () => {
@@ -48,5 +49,27 @@ describe('OnboardingSlides', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(document.activeElement).toBe(launcher);
     expect(localStorage.getItem('fqh_onboarding_done')).toBe('true');
+  });
+
+  const openSearchSlide = (finePointer: boolean) => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: finePointer && query.includes('hover: hover'),
+      media: query,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    render(<OnboardingSlides onDone={() => undefined} />);
+    fireEvent.click(screen.getByRole('button', { name: 'الشريحة 3 من 3' }));
+  };
+
+  it('على شاشة اللمس: يرشد إلى زر البحث بلا ذكر اختصارات لوحة المفاتيح', async () => {
+    openSearchSlide(false);
+    expect((await screen.findByText(/للوصول لأي مسألة/)).textContent).toContain('زر البحث');
+    expect(document.body.textContent).not.toMatch(/Ctrl/);
+  });
+
+  it('على الحاسوب: يبقى اختصار Ctrl+K', async () => {
+    openSearchSlide(true);
+    expect((await screen.findByText(/للوصول لأي مسألة/)).textContent).toContain('Ctrl+K');
   });
 });

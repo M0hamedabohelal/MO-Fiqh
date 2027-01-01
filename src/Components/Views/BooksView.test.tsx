@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, cleanup } from '@testing-library/react';
+import { render, screen, fireEvent, cleanup, within } from '@testing-library/react';
 import BooksView from './BooksView';
 import type { BookStats, Lesson } from '../../types';
 import { stopMarkBookKey } from '../../features/stopMarks/model';
@@ -44,14 +44,18 @@ const sampleLessons: Lesson[] = [
 
 let mockStopMarks: Record<string, { bookName: string; lessonId: string | null; updatedAt: number; deviceId: string }> = {};
 
+const upcomingBook: BookStats = { bookName: 'كتاب الزكاة', chaptersCount: 0, issuesCount: 0, readCount: 0, progressPercent: 0 };
+let mockBooks: BookStats[] = sampleBooks;
+let mockContentReady = true;
+
 vi.mock('../Layout/AppContext', () => ({
   useApp: () => ({
-    booksWithStats: sampleBooks,
+    booksWithStats: mockBooks,
     lessons: sampleLessons,
     stopMarks: mockStopMarks,
     openBookChapters: mockOpenBookChapters,
     openLessonById: mockOpenLessonById,
-    contentReady: true,
+    contentReady: mockContentReady,
   }),
 }));
 
@@ -63,6 +67,8 @@ describe('BooksView Component', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockStopMarks = {};
+    mockBooks = sampleBooks;
+    mockContentReady = true;
   });
 
   afterEach(() => {
@@ -116,5 +122,58 @@ describe('BooksView Component', () => {
 
     fireEvent.click(continueBtn);
     expect(mockOpenLessonById).toHaveBeenCalledWith('101');
+  });
+
+  describe('الكتب القادمة', () => {
+    it('الكتاب بلا مسائل يظهر في قسم «قريبًا» منفصلًا لا بين الكتب المتاحة', () => {
+      mockBooks = [upcomingBook, ...sampleBooks];
+      render(<BooksView />);
+
+      const upcoming = screen.getByRole('region', { name: /كتب قادمة/ });
+      expect(within(upcoming).getByText('كتاب الزكاة')).toBeTruthy();
+      expect(within(upcoming).queryByText('كتاب الطهارة')).toBeNull();
+      // خارج القسم لا أثر للكتاب القادم
+      expect(screen.getAllByText('كتاب الزكاة')).toHaveLength(1);
+      expect(document.querySelectorAll('.book-item-btn')).toHaveLength(2);
+    });
+
+    it('لا قسم «قريبًا» إذا كانت كل الكتب متاحة', () => {
+      render(<BooksView />);
+      expect(screen.queryByRole('region', { name: /كتب قادمة/ })).toBeNull();
+    });
+
+    it('قبل اكتمال المحتوى لا يُحكم على كتاب بأنه قادم', () => {
+      mockBooks = [...sampleBooks, upcomingBook];
+      mockContentReady = false;
+      render(<BooksView />);
+      expect(screen.queryByRole('region', { name: /كتب قادمة/ })).toBeNull();
+      expect(document.querySelectorAll('.book-item-btn')).toHaveLength(3);
+      expect(screen.getByText('جارٍ التحميل…')).toBeTruthy();
+    });
+  });
+
+  describe('ابدأ من هنا', () => {
+    const untouched = sampleBooks.map((b) => ({ ...b, readCount: 0, progressPercent: 0 }));
+
+    it('يظهر لمن لم يقرأ شيئًا ويفتح أول مسألة', () => {
+      mockBooks = untouched;
+      render(<BooksView />);
+      fireEvent.click(screen.getByRole('button', { name: /ابدأ من هنا/ }));
+      expect(mockOpenLessonById).toHaveBeenCalledWith(1);
+    });
+
+    it('يختفي بعد قراءة أي مسألة', () => {
+      render(<BooksView />);
+      expect(screen.queryByRole('button', { name: /ابدأ من هنا/ })).toBeNull();
+    });
+
+    it('يختفي عند وجود علامة وقف', () => {
+      mockBooks = untouched;
+      mockStopMarks = {
+        [stopMarkBookKey('كتاب الصلاة')]: { bookName: 'كتاب الصلاة', lessonId: '101', updatedAt: 1, deviceId: 'd' },
+      };
+      render(<BooksView />);
+      expect(screen.queryByRole('button', { name: /ابدأ من هنا/ })).toBeNull();
+    });
   });
 });

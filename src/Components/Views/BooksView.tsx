@@ -8,9 +8,30 @@ import { triggerHaptic } from '../../utils/haptics';
 
 // شاشة فهرس الكتب — كل كتاب بغلاف بصري + إحصاءات التقدم
 const BooksView = memo(() => {
-  const { booksWithStats: books, lessons, stopMarks, openBookChapters: onOpenBook, openLessonById, contentReady } = useApp();
+  const { booksWithStats, lessons, stopMarks, openBookChapters: onOpenBook, openLessonById, contentReady } = useApp();
+  // كتاب بلا مسائل = قادم، لكن لا نحكم بذلك قبل اكتمال وصول المحتوى
+  const upcoming = contentReady ? booksWithStats.filter((b) => b.issuesCount === 0) : [];
+  const books = booksWithStats.filter((b) => !upcoming.includes(b));
+  const firstLesson = lessons[0];
+  const isNewLearner = Object.keys(stopMarks).length === 0 && booksWithStats.every((b) => b.readCount === 0);
   return (
   <div className="mt-4">
+    {isNewLearner && firstLesson && (
+      <button
+        type="button"
+        className="btn custom-card w-100 p-3 mb-4 d-flex align-items-center gap-3 text-start"
+        onClick={() => {
+          triggerHaptic('light');
+          openLessonById(firstLesson.id);
+        }}
+      >
+        <FiFlag size={24} className="flex-shrink-0" style={{ color: 'var(--accent-color)' }} />
+        <span>
+          <span className="d-block fw-bold" style={{ color: 'var(--primary-color)' }}>جديد هنا؟ ابدأ من هنا</span>
+          <small className="text-muted">{firstLesson.title}</small>
+        </span>
+      </button>
+    )}
     <GuestAccountCard />
     <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
       <h3 className="mb-0 fw-bold" style={{ color: 'var(--primary-color)' }}><FiBook className="ms-2" /> فهرس الكتب</h3>
@@ -81,7 +102,7 @@ const BooksView = memo(() => {
                 <div className="book-meta-text" title={bookName}>
                   <span className="book-meta-text-title">{bookName}</span>
                   <span className="book-cover-count">
-                    {issuesCount > 0 ? `${issuesCount} مسألة` : (!contentReady ? 'جارٍ التحميل…' : 'قريباً')}
+                    {issuesCount > 0 ? `${issuesCount} مسألة` : 'جارٍ التحميل…'}
                   </span>
                 </div>
                 {issuesCount > 0 && (
@@ -117,6 +138,17 @@ const BooksView = memo(() => {
         );
       })}
     </div>
+
+    {upcoming.length > 0 && (
+      <section aria-labelledby="upcoming-books" className="custom-card p-3 mb-4">
+        <h4 id="upcoming-books" className="h6 fw-bold mb-3" style={{ color: 'var(--primary-color)' }}>كتب قادمة قريبًا</h4>
+        <ul className="list-unstyled d-flex flex-wrap gap-2 mb-0">
+          {upcoming.map(({ bookName }) => (
+            <li key={bookName} className="small text-muted px-3 py-1 rounded-3" style={{ border: '1px solid var(--border-color)' }}>{bookName}</li>
+          ))}
+        </ul>
+      </section>
+    )}
   </div>
   );
 });

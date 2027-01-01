@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo, useRef } from 'react';
 import type { ReactNode, KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { FiSearch, FiX, FiFileText, FiFilter, FiList, FiClock, FiTrash2 } from 'react-icons/fi';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
+import { hasFinePointer } from '../../utils/inputDevice';
 import { createLessonSearch, normalizeArabic } from '../../utils/lessonSearch';
 import { safeGet, safeSet, safeParse } from '../../utils/safeStorage';
 import type { Lesson } from '../../types';
@@ -427,9 +428,11 @@ const SearchModal = ({ isOpen, onClose, data, onSelect }: SearchModalProps) => {
             <div className="text-center text-muted p-4">لا توجد نتائج ضمن هذا الفلتر — جرّب كتابًا آخر.</div>
           )}
         </div>
-        <div className="text-muted small mt-3 border-top pt-2">
-          Enter لاختيار النتيجة - الأسهم للتنقل - Esc للإغلاق
-        </div>
+        {hasFinePointer() && (
+          <div className="text-muted small mt-3 border-top pt-2">
+            Enter لاختيار النتيجة - الأسهم للتنقل - Esc للإغلاق
+          </div>
+        )}
 
       </div>
     </div>

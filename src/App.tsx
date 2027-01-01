@@ -259,6 +259,15 @@ function App() {
     if (index !== -1) openLessonByIndex(index);
   }, [lessons, openLessonByIndex]);
 
+  // ─── مدخل المبتدئ: من لم يقرأ شيئًا بعد ولم يضع علامة وقف ───
+  const isNewLearner = isDataLoaded && readLessons.length === 0 && Object.keys(stopMarks).length === 0;
+  const startHere = () => {
+    // أول زيارة: المسائل لم تصل بعد (تأجيل السحابة على الهيرو)، فنفتح برابط المسألة
+    // ويتولى الموجّه حلّه عند وصولها مع عرض «جارٍ التحميل» في الأثناء.
+    if (lessons.length > 0) openLessonByIndex(0);
+    else window.location.hash = '#/lesson/1';
+  };
+
   const handleSearchResultSelect = (selectedLesson: Lesson, query: string) => {
     setCurrentSearchQuery(query || '');
     openLessonById(selectedLesson.id);
@@ -445,6 +454,8 @@ function App() {
           {currentView === 'hero' ? (
             <HeroSection
               onStartBrowsing={() => setCurrentView('books')}
+              isNewLearner={isNewLearner}
+              onStartHere={startHere}
               stopLessonTitle={latestStopMark ? lessons.find((lesson) => String(lesson.id) === latestStopMark.lessonId)?.title : undefined}
               onContinueStopMark={() => { if (latestStopMark?.lessonId) openLessonById(latestStopMark.lessonId); }}
               onOpenLogin={() => setIsLoginOpen(true)}
