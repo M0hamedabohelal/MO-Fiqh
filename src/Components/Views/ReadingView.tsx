@@ -29,6 +29,7 @@ import { TextSelectionBubble } from './Reading/TextSelectionBubble';
 import { ReadingHeaderBar } from './Reading/ReadingHeaderBar';
 import { ReadingTopNav } from './Reading/ReadingTopNav';
 import { ReadingBottomNav } from './Reading/ReadingBottomNav';
+import { StopRibbon } from './Reading/StopRibbon';
 import { useTextSelection } from './Reading/useTextSelection';
 import { useLessonPreheat } from './Reading/useLessonPreheat';
 import { useReadingSwipe } from '../../features/reading';
@@ -73,7 +74,9 @@ const ReadingView = () => {
   const nextLesson = canGoNext ? lessons[currentIndex + 1] : undefined;
   const onToggleRead = (): void => { if (lesson) toggleReadLesson(lesson.id); };
   const onToggleBookmark = (): void => { if (lesson) toggleBookmark(lessonId); };
+  const stopMarkTappedRef = useRef(false);
   const onToggleStopMark = (): void => {
+    stopMarkTappedRef.current = !isStopMarked;
     if (lesson) toggleStopMark(lesson);
   };
   const onSelectLesson = (selected: Lesson): void => {
@@ -274,7 +277,8 @@ const ReadingView = () => {
           </h2>
 
           {/* شارات وبيانات المسألة */}
-          <div className="reading-meta d-flex justify-content-center align-items-center flex-wrap gap-2 mb-3 mb-md-4">
+          <div className="reading-meta position-relative d-flex justify-content-center align-items-center flex-wrap gap-2 mb-3 mb-md-4">
+            {isStopMarked && <StopRibbon tappedRef={stopMarkTappedRef} />}
             {String(lesson.pageNumber ?? '').trim() && (
               <span className="badge badge-custom d-inline-flex align-items-center py-1 px-2 px-md-3 shadow-sm">
                 <FiBook className="ms-1 ms-md-2" style={{ color: 'var(--accent-color)' }} /> ص {toArabicNumerals(String(lesson.pageNumber))}
@@ -305,7 +309,11 @@ const ReadingView = () => {
               title="حفظ أو إزالة علامة الوقوف لهذا الكتاب"
             >
               <FiFlag className="ms-1 ms-md-2" style={{ color: isStopMarked ? 'var(--text-on-primary)' : 'var(--accent-color)' }} />
-              <span>{isStopMarked ? 'علامة الوقوف محفوظة' : 'علامة وقوف'}</span>
+              {/* العبارتان في الخلية نفسها: عرض الزر ثابت فلا يلتف السطر وينزل المتن عند الضغط */}
+              <span className="d-grid">
+                <span style={{ gridArea: '1 / 1', visibility: isStopMarked ? 'hidden' : 'visible' }}>علامة وقوف</span>
+                <span style={{ gridArea: '1 / 1', visibility: isStopMarked ? 'visible' : 'hidden' }}>علامة الوقوف محفوظة</span>
+              </span>
             </button>
           </div>
 

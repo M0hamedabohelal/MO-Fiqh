@@ -436,6 +436,47 @@ test.describe('المسارات الحرجة', () => {
     await expect(page.getByRole('heading', { name: /سنن الفطرة/ })).toBeInViewport();
   });
 
+  test('32) شريط علامة الوقوف: ينسدل بعد الضغط فقط ولا يزيح النص', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await openLesson(page, 62);
+    const mark = page.getByTitle('حفظ أو إزالة علامة الوقوف لهذا الكتاب');
+    const ribbon = page.getByTestId('stop-ribbon');
+    await expect(ribbon).toHaveCount(0);
+
+    const textPosition = () => page.evaluate(() => ['.reading-lesson-title', '.parchment-texture, .quote-card, blockquote']
+      .map((selector) => document.querySelector(selector)?.getBoundingClientRect().top)
+      .concat(document.documentElement.scrollHeight, document.documentElement.scrollWidth));
+    await page.waitForTimeout(800);
+    const before = await textPosition();
+
+    await mark.click();
+    await expect(ribbon).toBeVisible();
+    expect(await ribbon.evaluate((el) => el.getAnimations().length)).toBe(1);
+    await page.waitForTimeout(500);
+    expect(await ribbon.evaluate((el) => el.getAnimations().length)).toBe(0);
+    expect(await textPosition()).toEqual(before);
+    // داخل الهامش الجانبي: لا يلامس شارات المسألة ولا يخرج من الشاشة
+    const box = (await ribbon.boundingBox())!;
+    const row = (await page.locator('.reading-meta').boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(row.x + row.width);
+    expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+
+    await page.reload();
+    await expect(ribbon).toBeVisible({ timeout: 30_000 });
+    expect(await ribbon.evaluate((el) => el.getAnimations().length)).toBe(0);
+
+    // أضيق شاشة: كان نص الزر يطول بعد الضغط فيلتف السطر وينزل المتن 40px
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.waitForTimeout(400);
+    const narrow = await textPosition();
+    await mark.click();
+    await expect(ribbon).toHaveCount(0);
+    expect(await textPosition()).toEqual(narrow);
+    await mark.click();
+    await page.waitForTimeout(500);
+    expect(await textPosition()).toEqual(narrow);
+  });
+
   // 10. اختبار وضع الأوفلاين (PWA Offline Capability):
   // التحقق من أن التطبيق يعمل من الكاش المحلي بلا اتصال بالشبكة حتى بعد إغلاقه وفتحه من جديد
   test('10) وضع عدم الاتصال (Offline Mode): التطبيق يعمل ويتصفح المحتوى بلا اتصال بالإنترنت', async ({ context, page }) => {
