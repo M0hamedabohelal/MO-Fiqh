@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useAuth } from '../Components/Auth/AuthContext';
 import { safeGet, safeSet, safeRemove } from '../utils/safeStorage';
-import { stampImportedItems, cloudEnabled, stampsStorageKey, KEYS } from '../utils/librarySync';
+import { stampImportedItems, cloudEnabled, stampsStorageKey, stampLocalEdit, byId, KEYS } from '../utils/librarySync';
 import { requireLogin } from '../utils/guestPrompt';
 import { saveNoteToSubcollection } from '../features/notes';
 import { LocalNoteSaveError, type NoteSaveResult } from '../features/notes/saveResult';
@@ -204,6 +204,12 @@ export function useUserLibrary() {
     return commit(patch(snapshotRef.current));
   }, [commit]);
 
+  // تعديل من المستخدم: يُختم لحظة وقوعه حتى لا تمحوه نسخة سحابية أقدم عند عودة الاتصال
+  const edit = useCallback((key: string, patch: (current: LibrarySnapshot) => LibrarySnapshot) => {
+    stampLocalEdit(loadedUidRef.current, key);
+    return update(patch);
+  }, [update]);
+
   // حارس الزائر: الإضافة/التعديل تعمل محليًا ولكن يظهر تنبيه إرشادي يشجع على التسجيل
   // للمزامنة بين الأجهزة. الحفظ المحلي ضروري حتى تُدمج البيانات عند أول تسجيل دخول.
   const isGuest = !user?.uid;
@@ -215,42 +221,42 @@ export function useUserLibrary() {
     const id = String(lessonId);
     const isAdding = !snapshotRef.current.bookmarks.includes(id);
     if (isAdding) nudgeLogin('المفضلة');
-    update((current) => ({
+    edit(KEYS.bookmark(id), (current) => ({
       ...current,
       bookmarks: current.bookmarks.includes(id)
         ? current.bookmarks.filter((b) => b !== id)
         : [...current.bookmarks, id],
     }));
-  }, [update, nudgeLogin]);
+  }, [edit, nudgeLogin]);
 
   const toggleReadLesson = useCallback((lessonId: string | number) => {
     const id = String(lessonId);
-    update((current) => ({
+    edit(KEYS.read(id), (current) => ({
       ...current,
       readLessons: current.readLessons.includes(id)
         ? current.readLessons.filter((r) => r !== id)
         : [...current.readLessons, id],
     }));
-  }, [update]);
+  }, [edit]);
 
   const addHighlight = useCallback((highlight: HighlightItem) => {
     nudgeLogin('الفوائد');
-    update((current) => ({
+    edit(KEYS.highlight(byId(highlight)), (current) => ({
       ...current,
       highlights: [
         ...current.highlights.filter((h) => String(h.id ?? h.text) !== String(highlight.id ?? highlight.text)),
         highlight,
       ],
     }));
-  }, [update, nudgeLogin]);
+  }, [edit, nudgeLogin]);
 
   const deleteHighlight = useCallback((highlightId: string | number) => {
     const id = String(highlightId);
-    update((current) => ({
+    edit(KEYS.highlight(id), (current) => ({
       ...current,
       highlights: current.highlights.filter((h) => String(h.id ?? h.text) !== id),
     }));
-  }, [update]);
+  }, [edit]);
 
   const updateHighlightColor = useCallback((highlightId: string | number, color: string) => {
     const id = String(highlightId);
@@ -277,6 +283,9 @@ export function useUserLibrary() {
     // حفظ نص جديد يُنبّه الزائر للتسجيل؛ أما مسح ملاحظة قائمة فلا ينبّه
     const isClearing = !sanitizedText.trim() && Boolean(snapshotRef.current.notes[id]);
     if (!isClearing) nudgeLogin('الملاحظات');
+    // إعادة حفظ النص نفسه ليست تعديلًا: ختمها كان سيُفوّز نصًا قديمًا على أحدث منه
+    const nextText = sanitizedText.trim() ? sanitizedText : undefined;
+    if (snapshotRef.current.notes[id] !== nextText) stampLocalEdit(uid, KEYS.note(id));
     const persisted = update((current) => {
       const notes = { ...current.notes };
       if (sanitizedText.trim()) notes[id] = sanitizedText;

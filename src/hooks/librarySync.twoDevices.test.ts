@@ -6,7 +6,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { act, renderHook, waitFor } from '@testing-library/react';
+import { renderHook, waitFor } from '@testing-library/react';
 import type { RulesTestEnvironment } from '@firebase/rules-unit-testing';
 import { FakeClient, FakeServer, fakeFirestoreModule } from '../test/fakeFirestore';
 import type { LibrarySyncInput } from '../features/library';
@@ -22,12 +22,31 @@ type LibraryDoc = Record<string, unknown> & {
 interface Connection { db: unknown; goOffline: () => Promise<void>; goOnline: () => Promise<void> }
 
 const libraryPath = (uid: string): string => `users/${uid}/data/library`;
-const pause = (ms: number): Promise<void> => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
+const pause = (ms: number): Promise<void> => new Promise((r) => { setTimeout(r, ms); });
 
 let testEnv: RulesTestEnvironment | null = null;
 let fakeServer = new FakeServer();
+// المزامنة تستورد طبقة Firebase استيرادًا مؤجلًا، فيأخذ كل جهاز آخر نسخة محاكاة لا نسخته.
+// لذلك يحمل معرّف المستخدم وسم الجهاز، وdoc وحدها تختار عميله وتحذف الوسم من المسار.
+const clients = new Map<string, unknown>();
+const firestoreModule = async () => {
+  const base = EMULATOR
+    ? await vi.importActual<typeof import('firebase/firestore')>('firebase/firestore')
+    : fakeFirestoreModule;
+  const makeRef = base.doc as (db: unknown, path: string) => unknown;
+  return {
+    ...base,
+    doc: (_db: unknown, path: string) => {
+      const tag = /~\w+/.exec(path)?.[0] ?? '';
+      return makeRef(clients.get(tag), path.replace(tag, ''));
+    },
+  };
+};
 const cleanups: Array<() => Promise<void> | void> = [];
 let counter = 0;
+
+// بلا act عمدًا: act يؤجل رسم React لكل الأجهزة حتى ينتهي، والمزامنة تعتمد على التوقيت الفعلي
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: false });
 
 beforeAll(async () => {
   if (!EMULATOR) return;
@@ -52,7 +71,7 @@ async function connect(uid: string): Promise<Connection> {
     return { db: client, goOffline: () => client.goOffline(), goOnline: () => client.goOnline() };
   }
   const { initializeApp, deleteApp } = await import('firebase/app');
-  const fs = await import('firebase/firestore');
+  const fs = await vi.importActual<typeof import('firebase/firestore')>('firebase/firestore');
   counter += 1;
   const app = initializeApp({ projectId: PROJECT_ID, apiKey: 'test' }, `device-${counter}`);
   // كاش LRU يبقى بعد إغلاق المستمع، فيحاكي كاش IndexedDB عند إعادة فتح التطبيق
@@ -84,10 +103,22 @@ async function seedCloud(uid: string, over: Partial<LibraryDoc>): Promise<void> 
   });
 }
 
+async function clearCloud(uid: string): Promise<void> {
+  if (!testEnv) { fakeServer.write(libraryPath(uid), null); return; }
+  await testEnv.withSecurityRulesDisabled(async (context) => { await context.firestore().doc(libraryPath(uid)).delete(); });
+}
+
 /** جهاز واحد: تخزينه وعميله يبقيان بعد «إغلاق التطبيق» وإعادة فتحه. */
-async function createDevice(uid: string, storage = new Map<string, string>()) {
+async function createDevice(uid: string, { offline = false, localLibrary = '' } = {}) {
   const connection = await connect(uid);
-  const user = { uid };
+  if (offline) await connection.goOffline();
+  counter += 1;
+  const tag = `~device${counter}`;
+  const localUid = `${uid}${tag}`;
+  const user = { uid: localUid };
+  clients.set(tag, connection.db);
+  const storage = new Map<string, string>();
+  if (localLibrary) storage.set(`library_local_v1_${localUid}`, localLibrary);
 
   const open = async () => {
     vi.resetModules();
@@ -101,17 +132,11 @@ async function createDevice(uid: string, storage = new Map<string, string>()) {
     vi.doMock('../utils/logError', () => ({ logError: vi.fn() }));
     vi.doMock('../firebase/config', () => ({
       isFirebaseConfigured: true,
-      getFirestore: async () => ({
-        db: connection.db,
-        fsMod: EMULATOR ? await import('firebase/firestore') : fakeFirestoreModule,
-      }),
+      getFirestore: async () => ({ db: null, fsMod: await firestoreModule() }),
     }));
-    if (!EMULATOR) vi.doMock('firebase/firestore', () => fakeFirestoreModule);
+    vi.doMock('firebase/firestore', firestoreModule);
     const { useUserLibrary } = await import('./useUserLibrary');
     const { useLibrarySync } = await import('./useLibrarySync');
-    // تحميل الوحدات المؤجلة الآن حتى تبقى مرتبطة بهذا الجهاز لا بالجهاز الذي يُفتح بعده
-    await import('../firebase/config');
-    await import('firebase/firestore');
     const { isSyncDisabled } = await import('../utils/librarySync');
 
     // الربط نفسه الموجود في App.tsx
@@ -131,33 +156,29 @@ async function createDevice(uid: string, storage = new Map<string, string>()) {
     let mounted = true;
     const close = (): void => { if (mounted) { mounted = false; view.unmount(); } };
     cleanups.push(close);
-    return { close, isPaused: () => isSyncDisabled(uid), get: () => view.result.current };
+    return { close, isPaused: () => isSyncDisabled(localUid), get: () => view.result.current };
   };
 
   let app = await open();
   const library = () => app.get().library;
   return {
-    storage,
+    stored: () => JSON.parse(storage.get(`library_local_v1_${localUid}`) ?? '{}') as LibraryDoc,
     library,
     isPaused: () => app.isPaused(),
     close: () => app.close(),
     reopen: async () => { app.close(); app = await open(); await waitFor(() => expect(library().isDataLoaded).toBe(true), SETTLE); },
-    goOffline: () => act(async () => { await connection.goOffline(); }),
-    goOnline: () => act(async () => {
-      await connection.goOnline();
-      window.dispatchEvent(new Event('online'));
-    }),
+    goOffline: () => connection.goOffline(),
+    goOnline: async () => { await connection.goOnline(); window.dispatchEvent(new Event('online')); },
     /** رجوع المستخدم إلى التطبيق: السحب الفوري عند focus */
-    resume: async () => { await act(async () => { window.dispatchEvent(new Event('focus')); }); await pause(700); },
+    resume: async () => { window.dispatchEvent(new Event('focus')); await pause(700); },
     /** حفظ ملاحظة بلا انتظار الشبكة (وعد الكتابة لا يكتمل بلا اتصال) */
-    note: (id: string, text: string) => act(async () => { void library().saveNoteForLesson(id, text).catch(() => {}); }),
-    run: (action: (lib: ReturnType<typeof library>) => void) => act(async () => { action(library()); }),
+    note: async (id: string, text: string) => { void library().saveNoteForLesson(id, text).catch(() => {}); await pause(20); },
+    run: async (action: (lib: ReturnType<typeof library>) => void) => { action(library()); await pause(20); },
   };
 }
 type Device = Awaited<ReturnType<typeof createDevice>>;
 
 const freshUid = (): string => { counter += 1; return `reader_${Date.now()}_${counter}`; };
-const stored = (device: Device, uid: string) => JSON.parse(device.storage.get(`library_local_v1_${uid}`) ?? '{}') as LibraryDoc;
 
 /** جهاز A متزامن سابقًا ومعه ملاحظة ومفضلة قديمتان، مثل مستخدم حالي فعلي */
 async function syncedDevice(uid: string): Promise<Device> {
@@ -173,23 +194,28 @@ async function syncedDevice(uid: string): Promise<Device> {
   return device;
 }
 
-describe.runIf(EMULATOR)(`مزامنة جهازين (${EMULATOR ? 'محاكي Firestore' : 'خادم وهمي'})`, () => {
+describe(`مزامنة جهازين (${EMULATOR ? 'محاكي Firestore' : 'خادم وهمي'})`, () => {
   it('1) ملاحظة قديمة عُدّلت بلا اتصال تبقى بعد عودته وتصل للجهاز الآخر', async () => {
     const uid = freshUid();
     const a = await syncedDevice(uid);
+    const b = await createDevice(uid);
+    await waitFor(() => expect(b.library().bookmarks).toEqual(['5']), SETTLE);
     a.close();
     await a.goOffline();
     await a.reopen();
+    await pause(300);
     await a.note('1', 'النص الجديد');
+    // في أثناء الانقطاع تغيّر شيء آخر في السحابة من الجهاز الثاني
+    await b.run((lib) => lib.toggleBookmark('9'));
+    await waitFor(async () => expect((await readCloud(uid))?.bookmarks).toContain('9'), SETTLE);
     await a.goOnline();
     await a.resume();
     expect(a.library().notes['1']).toBe('النص الجديد');
 
     await waitFor(async () => expect((await readCloud(uid))?.notes['1']).toBe('النص الجديد'), SETTLE);
-    expect(a.library().notes['1']).toBe('النص الجديد');
-    expect(stored(a, uid).notes['1']).toBe('النص الجديد');
-    const b = await createDevice(uid);
     await waitFor(() => expect(b.library().notes['1']).toBe('النص الجديد'), SETTLE);
+    expect(a.stored().notes['1']).toBe('النص الجديد');
+    for (const device of [a, b]) expect([...device.library().bookmarks].sort()).toEqual(['5', '9']);
   }, 60_000);
 
   it('2) التعديل نفسه يصمد أمام إعادة فتح التطبيق قبل عودة الاتصال', async () => {
@@ -204,7 +230,7 @@ describe.runIf(EMULATOR)(`مزامنة جهازين (${EMULATOR ? 'محاكي Fi
     expect(a.library().notes['1']).toBe('النص الجديد');
     await a.goOnline();
     await waitFor(async () => expect((await readCloud(uid))?.notes['1']).toBe('النص الجديد'), SETTLE);
-    expect(stored(a, uid).notes['1']).toBe('النص الجديد');
+    expect(a.stored().notes['1']).toBe('النص الجديد');
   }, 60_000);
 
   it('3) مفضلة حُذفت بلا اتصال لا تعود، لا هنا ولا على الجهاز الآخر', async () => {
@@ -215,7 +241,10 @@ describe.runIf(EMULATOR)(`مزامنة جهازين (${EMULATOR ? 'محاكي Fi
     a.close();
     await a.goOffline();
     await a.reopen();
+    await pause(300);
     await a.run((lib) => lib.toggleBookmark('5'));
+    await b.run((lib) => lib.toggleReadLesson('7'));
+    await waitFor(async () => expect((await readCloud(uid))?.readLessons).toContain('7'), SETTLE);
     await a.goOnline();
     await a.resume();
     expect(a.library().bookmarks).toEqual([]);
@@ -223,7 +252,7 @@ describe.runIf(EMULATOR)(`مزامنة جهازين (${EMULATOR ? 'محاكي Fi
     await waitFor(async () => expect((await readCloud(uid))?.bookmarks).toEqual([]), SETTLE);
     await waitFor(() => expect(b.library().bookmarks).toEqual([]), SETTLE);
     expect(a.library().bookmarks).toEqual([]);
-    expect(stored(a, uid).bookmarks).toEqual([]);
+    expect(a.stored().bookmarks).toEqual([]);
   }, 60_000);
 
   it('4) متصل: تغيير من جهاز آخر خلال ثانية من حفظ الملاحظة لا يمحوها', async () => {
@@ -257,5 +286,157 @@ describe.runIf(EMULATOR)(`مزامنة جهازين (${EMULATOR ? 'محاكي Fi
     await a.goOnline();
     await waitFor(async () => expect((await readCloud(uid))?.notes).toEqual({ 1: 'النص القديم', 2: 'ملاحظة جديدة' }), SETTLE);
     expect(a.library().notes['2']).toBe('ملاحظة جديدة');
+  }, 60_000);
+
+  it('6) الملاحظة نفسها عُدّلت على الجهازين: الأحدث تعديلًا يفوز لا الأحدث رفعًا', async () => {
+    const uid = freshUid();
+    const a = await syncedDevice(uid);
+    const b = await createDevice(uid);
+    await waitFor(() => expect(b.library().notes['1']).toBe('النص القديم'), SETTLE);
+    await a.goOffline();
+    // الكتابة الأولى تبقى معلقة، فالتعديل الثاني لا يُرفع إلا بعد العودة، أي بعد تعديل B
+    await a.note('1', 'مسودة A');
+    await pause(1_300);
+    await a.note('1', 'تعديل A الأقدم');
+    await pause(100);
+    await b.note('1', 'تعديل B الأحدث');
+    await waitFor(async () => expect((await readCloud(uid))?.notes['1']).toBe('تعديل B الأحدث'), SETTLE);
+    await a.goOnline();
+    await pause(1_500);
+    await waitFor(async () => expect((await readCloud(uid))?.notes['1']).toBe('تعديل B الأحدث'), SETTLE);
+    await waitFor(() => expect(a.library().notes['1']).toBe('تعديل B الأحدث'), SETTLE);
+    expect(b.library().notes['1']).toBe('تعديل B الأحدث');
+  }, 60_000);
+
+  it('7) انقطاع وسط الجلسة: آخر نص يبقى رغم تعديلات متتالية وكتابة معلقة', async () => {
+    const uid = freshUid();
+    const a = await syncedDevice(uid);
+    const b = await createDevice(uid);
+    await waitFor(() => expect(b.library().notes['1']).toBe('النص القديم'), SETTLE);
+    await a.goOffline();
+    await a.note('1', 'مسودة أولى');
+    await pause(1_300);
+    await a.note('1', 'النص النهائي');
+    await b.run((lib) => lib.toggleBookmark('9'));
+    await waitFor(async () => expect((await readCloud(uid))?.bookmarks).toContain('9'), SETTLE);
+    await a.goOnline();
+
+    await waitFor(async () => {
+      const cloud = await readCloud(uid);
+      expect(cloud?.notes['1']).toBe('النص النهائي');
+      expect([...(cloud?.bookmarks ?? [])].sort()).toEqual(['5', '9']);
+    }, SETTLE);
+    for (const device of [a, b]) {
+      await waitFor(() => {
+        expect(device.library().notes['1']).toBe('النص النهائي');
+        expect([...device.library().bookmarks].sort()).toEqual(['5', '9']);
+      }, SETTLE);
+    }
+  }, 60_000);
+
+  it('8) الجهاز الآخر مغلق لحظة العودة: تعديله الأحدث يرجع عند فتحه', async () => {
+    const uid = freshUid();
+    const a = await syncedDevice(uid);
+    const b = await createDevice(uid);
+    await waitFor(() => expect(b.library().notes['1']).toBe('النص القديم'), SETTLE);
+    await a.goOffline();
+    await a.run((lib) => lib.toggleBookmark('5'));
+    await pause(600);
+    await b.note('1', 'تعديل B');
+    await waitFor(async () => expect((await readCloud(uid))?.notes['1']).toBe('تعديل B'), SETTLE);
+    b.close();
+    await a.goOnline();
+    await waitFor(async () => expect((await readCloud(uid))?.bookmarks).toEqual([]), SETTLE);
+    await b.reopen();
+    await waitFor(async () => {
+      const cloud = await readCloud(uid);
+      expect(cloud?.notes['1']).toBe('تعديل B');
+      expect(cloud?.bookmarks).toEqual([]);
+    }, SETTLE);
+    await waitFor(() => expect(a.library().notes['1']).toBe('تعديل B'), SETTLE);
+    expect(b.library().bookmarks).toEqual([]);
+  }, 60_000);
+
+  it('9) الفوائد والمقروء وحذف الملاحظة بلا اتصال تنتقل كلها', async () => {
+    const uid = freshUid();
+    const a = await syncedDevice(uid);
+    const b = await createDevice(uid);
+    await waitFor(() => expect(b.library().highlights).toHaveLength(1), SETTLE);
+    a.close();
+    await a.goOffline();
+    await a.reopen();
+    await a.run((lib) => lib.deleteHighlight('h1'));
+    await a.run((lib) => lib.addHighlight({ id: 'h2', lessonId: 2, text: 'فائدة جديدة' }));
+    await a.run((lib) => lib.toggleReadLesson('1'));
+    await a.note('1', '');
+    await b.run((lib) => lib.toggleBookmark('9'));
+    await waitFor(async () => expect((await readCloud(uid))?.bookmarks).toContain('9'), SETTLE);
+    await a.goOnline();
+    for (const device of [a, b]) {
+      await waitFor(() => {
+        const { highlights, readLessons, notes, bookmarks } = device.library();
+        expect(highlights.map((h) => h.id)).toEqual(['h2']);
+        expect(readLessons).toEqual([]);
+        expect(notes).toEqual({});
+        expect([...bookmarks].sort()).toEqual(['5', '9']);
+      }, SETTLE);
+    }
+  }, 60_000);
+
+  it('10) حساب جديد كتب قبل أول مزامنة: تُرفع بياناته ولا تتوقف مزامنته', async () => {
+    const uid = freshUid();
+    const a = await createDevice(uid, { offline: true });
+    await waitFor(() => expect(a.library().isDataLoaded).toBe(true), SETTLE);
+    await a.run((lib) => lib.toggleBookmark('3'));
+    await a.note('3', 'أول ملاحظة');
+    await a.goOnline();
+    await waitFor(async () => {
+      const cloud = await readCloud(uid);
+      expect(cloud?.bookmarks).toEqual(['3']);
+      expect(cloud?.notes).toEqual({ 3: 'أول ملاحظة' });
+    }, SETTLE);
+    expect(a.isPaused()).toBe(false);
+  }, 60_000);
+
+  it('11) جهاز جديد كتب قبل وصول أول لقطة: تعديله يفوز وبقية المكتبة تنزل', async () => {
+    const uid = freshUid();
+    await syncedDevice(uid);
+    const b = await createDevice(uid, { offline: true });
+    await waitFor(() => expect(b.library().isDataLoaded).toBe(true), SETTLE);
+    await b.note('1', 'كُتب على الجهاز الجديد');
+    await b.goOnline();
+    await waitFor(async () => expect((await readCloud(uid))?.notes['1']).toBe('كُتب على الجهاز الجديد'), SETTLE);
+    expect(b.library().notes['1']).toBe('كُتب على الجهاز الجديد');
+    expect(b.library().bookmarks).toEqual(['5']);
+  }, 60_000);
+
+  it('12) بيانات قديمة بلا أختام، سحابةً ومحليًا: لا يضيع شيء بعد الترقية', async () => {
+    const uid = freshUid();
+    await seedCloud(uid, { bookmarks: ['1'], notes: { 1: 'سحابية' } });
+    const a = await createDevice(uid, {
+      localLibrary: JSON.stringify({ bookmarks: ['2'], readLessons: ['4'], notes: { 2: 'محلية' }, highlights: [] }),
+    });
+    await waitFor(async () => {
+      const cloud = await readCloud(uid);
+      expect([...(cloud?.bookmarks ?? [])].sort()).toEqual(['1', '2']);
+      expect(cloud?.notes).toEqual({ 1: 'سحابية', 2: 'محلية' });
+      expect(cloud?.readLessons).toEqual(['4']);
+    }, SETTLE);
+    expect(a.library().notes).toEqual({ 1: 'سحابية', 2: 'محلية' });
+  }, 60_000);
+
+  it('13) مسح البيانات من جهاز آخر لا يُلغيه تعديل بلا اتصال: المستند لا يُعاد إنشاؤه', async () => {
+    const uid = freshUid();
+    const a = await syncedDevice(uid);
+    a.close();
+    await a.goOffline();
+    await a.reopen();
+    await a.note('1', 'تعديل أثناء الانقطاع');
+    await clearCloud(uid);
+    await a.goOnline();
+    await waitFor(() => expect(a.isPaused()).toBe(true), SETTLE);
+    await pause(1_500);
+    expect(await readCloud(uid)).toBeUndefined();
+    expect(a.library().notes['1']).toBe('تعديل أثناء الانقطاع');
   }, 60_000);
 });

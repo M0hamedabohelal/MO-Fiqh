@@ -24,7 +24,7 @@ vi.mock('firebase/firestore', () => ({
   getDoc: (...a: unknown[]) => getDoc(...(a as [])),
   setDoc: (...a: unknown[]) => setDoc(...(a as [])),
   deleteDoc: (...a: unknown[]) => deleteDoc(...(a as [])),
-  onSnapshot: (_ref: unknown, onNext: (s: unknown) => void) => {
+  onSnapshot: (_ref: unknown, _options: unknown, onNext: (s: unknown) => void) => {
     snapshotCb = onNext;
     listenerCount += 1;
 
@@ -569,5 +569,34 @@ describe('useLibrarySync — مزامنة حيّة', () => {
     expect(onMerged).not.toHaveBeenCalled();
     unmount();
     currentUid = 'u1';
+  }, 15000);
+
+  // 27-C2: دفعة تأخرت (كتابة معلقة/تراجع بعد فشل) يجب ألا تبدو أحدث من تعديل جرى بعدها
+  // على جهاز آخر، وتعديل يقع أثناء الرفع يجب ألا يُنسب ختمه إلى النص الأقدم المرفوع.
+  it('يرفع لحظة التعديل لا لحظة الرفع، ويؤجل ختم تعديل وقع أثناء الكتابة', async () => {
+    const STAMPS = 'library_stamps_v1_u1';
+    const read = () => JSON.parse(localStorage.getItem(STAMPS) ?? '{}') as Record<string, number>;
+    const editedAt = Date.now() - 60_000;
+    let finish!: () => void;
+    setDoc.mockImplementationOnce(() => new Promise<void>((resolve) => { finish = resolve; }));
+    const { rerender, unmount } = renderHook(
+      ({ text }) => useLibrarySync({ ready: true, data: baseData({ notes: { 5: text } }), onMerged: vi.fn() }),
+      { initialProps: { text: 'قديم' } },
+    );
+    await waitFor(() => expect(snapshotCb).toBeTruthy(), { timeout: 3000 });
+    await announceServer({ notes: { 5: 'قديم' }, updatedAt: { theme: 1, 'note:5': 1 } });
+
+    localStorage.setItem(STAMPS, JSON.stringify({ ...read(), 'note:5': editedAt }));
+    rerender({ text: 'أول' });
+    await waitFor(() => expect(setDoc).toHaveBeenCalledTimes(1), { timeout: 3000 });
+    const written = (call: number) => (setDoc.mock.calls[call] as unknown[])[1] as { notes: Record<string, string>; updatedAt: Record<string, number> };
+    expect(written(0)).toMatchObject({ notes: { 5: 'أول' }, updatedAt: { 'note:5': editedAt } });
+
+    localStorage.setItem(STAMPS, JSON.stringify({ ...read(), 'note:5': editedAt + 5_000 }));
+    rerender({ text: 'ثان' });
+    await act(async () => { finish(); });
+    await waitFor(() => expect(setDoc).toHaveBeenCalledTimes(2), { timeout: 3000 });
+    expect(written(1)).toMatchObject({ notes: { 5: 'ثان' }, updatedAt: { 'note:5': editedAt + 5_000 } });
+    unmount();
   }, 15000);
 });

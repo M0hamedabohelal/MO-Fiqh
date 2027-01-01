@@ -211,4 +211,53 @@ describe('useUserLibrary — حساب', () => {
     await waitFor(() => expect(result.current.bookmarks).toEqual(['1', '2']));
     expect(result.current.notes['2']).toBe('ملاحظة من تبويب 2');
   });
+
+  // 27-C2: الختم لحظة التعديل لا لحظة الدفع
+  describe('ختم التعديلات', () => {
+    const KEY = 'library_stamps_v1_stamp-user';
+    const stampsNow = () => JSON.parse(localStorage.getItem(KEY) ?? '{}') as Record<string, number>;
+    const open = async (stamps: Record<string, number>) => {
+      authState.user = { uid: 'stamp-user' };
+      localStorage.setItem(KEY, JSON.stringify(stamps));
+      localStorage.setItem('library_local_v1_stamp-user', JSON.stringify({
+        bookmarks: ['5'], readLessons: ['1'], notes: { '1': 'قديم' }, highlights: [{ id: 'h1', lessonId: 1, text: 'فائدة' }],
+      }));
+      const view = renderHook(() => useUserLibrary());
+      await waitFor(() => expect(view.result.current.bookmarks).toEqual(['5']));
+      return view.result;
+    };
+
+    it('كل إضافة وتعديل وحذف يُختم فورًا دون لمس بقية الأختام', async () => {
+      const before = Date.now();
+      const result = await open({ theme: 1, 'bm:5': 1, 'note:1': 1, 'read:1': 1, 'hl:h1': 1, 'bm:8': 1 });
+      act(() => result.current.toggleBookmark('5'));
+      act(() => result.current.toggleReadLesson('1'));
+      act(() => result.current.deleteHighlight('h1'));
+      act(() => result.current.addHighlight({ id: 'h2', lessonId: 1, text: 'جديدة' }));
+      await act(async () => { await result.current.saveNoteForLesson('1', 'جديد'); });
+      const stamps = stampsNow();
+      for (const key of ['bm:5', 'read:1', 'hl:h1', 'hl:h2', 'note:1']) expect(stamps[key]).toBeGreaterThanOrEqual(before);
+      expect(stamps).toMatchObject({ theme: 1, 'bm:8': 1 });
+    });
+
+    it('إعادة حفظ النص نفسه لا تُختم', async () => {
+      const result = await open({ 'note:1': 1 });
+      await act(async () => { await result.current.saveNoteForLesson('1', 'قديم'); });
+      expect(stampsNow()['note:1']).toBe(1);
+    });
+
+    it('ساعة جهاز متأخرة: التعديل يبقى أحدث من النسخة التي بُني عليها', async () => {
+      const ahead = Date.now() + 3_600_000;
+      const result = await open({ 'note:1': ahead });
+      await act(async () => { await result.current.saveNoteForLesson('1', 'جديد'); });
+      expect(stampsNow()['note:1']).toBe(ahead + 1);
+    });
+
+    it('قبل أول مزامنة لا يُنشأ مفتاح الأختام (وجوده يعني أن المستند كان موجودًا)', async () => {
+      const result = await open({});
+      localStorage.removeItem(KEY);
+      act(() => result.current.toggleBookmark('7'));
+      expect(localStorage.getItem(KEY)).toBeNull();
+    });
+  });
 });

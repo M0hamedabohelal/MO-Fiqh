@@ -172,6 +172,37 @@ export const stampImportedItems = (
   safeSet(stampsStorageKey(uid), JSON.stringify(stamps));
 };
 
+/** أختام الحساب المحفوظة على هذا الجهاز */
+export const readLocalStamps = (uid: string): Record<string, number> =>
+  safeParse<Record<string, number>>(safeGet(stampsStorageKey(uid)), {});
+
+// تعديلات سبقت أول مزامنة للحساب على هذا الجهاز. لا تُحفظ في مفتاح الأختام لأن وجود
+// أختام محفوظة مع غياب المستند السحابي يعني «مُسحت البيانات»، فتتوقف مزامنة حساب جديد خطأً.
+const preSyncEdits = new Map<string, Record<string, number>>();
+
+/**
+ * يختم تعديل المستخدم أو حذفه لحظة وقوعه، قبل أي اعتماد على الشبكة.
+ * الختم عند الدفع وحده كان يترك تعديل «بلا اتصال» بطابع النسخة القديمة، فيتساوى مع
+ * السحابة ويخسر عند أول لقطة. ويتجاوز الختم دائمًا النسخة التي بُني عليها التعديل
+ * حتى لو كانت ساعة الجهاز متأخرة.
+ */
+export const stampLocalEdit = (uid: string | null | undefined, key: string, now = Date.now()): void => {
+  if (!uid) return;
+  const stored = readLocalStamps(uid);
+  const everSynced = Object.keys(stored).length > 0;
+  const stamps = everSynced ? stored : preSyncEdits.get(uid) ?? {};
+  stamps[key] = Math.max(now, (stamps[key] ?? 0) + 1);
+  if (everSynced) safeSet(stampsStorageKey(uid), JSON.stringify(stamps));
+  else preSyncEdits.set(uid, stamps);
+};
+
+/** يسلّم أختام ما قبل أول مزامنة مرة واحدة */
+export const takePreSyncEdits = (uid: string): Record<string, number> => {
+  const edits = preSyncEdits.get(uid) ?? {};
+  preSyncEdits.delete(uid);
+  return edits;
+};
+
 export const TOMBSTONE_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 export const MAX_TOMBSTONES = 500;
 
