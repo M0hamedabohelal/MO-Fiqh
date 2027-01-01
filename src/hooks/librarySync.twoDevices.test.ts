@@ -5,11 +5,13 @@
 //   - بدونه (npm test): خادم وهمي بالسلوك نفسه، انظر src/test/fakeFirestore.ts.
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { useSyncExternalStore } from 'react';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { renderHook, waitFor } from '@testing-library/react';
 import type { RulesTestEnvironment } from '@firebase/rules-unit-testing';
 import { FakeClient, FakeServer, fakeFirestoreModule } from '../test/fakeFirestore';
 import type { LibrarySyncInput } from '../features/library';
+import type { Lesson } from '../types';
 
 const EMULATOR = process.env.FIRESTORE_EMULATOR_HOST;
 const PROJECT_ID = 'fqh-two-devices-test';
@@ -18,6 +20,7 @@ const SETTLE = { timeout: 15_000, interval: 50 };
 type LibraryDoc = Record<string, unknown> & {
   bookmarks: string[]; readLessons: string[]; notes: Record<string, string>;
   highlights: Array<{ id: string; color?: string }>; updatedAt: Record<string, number>;
+  stopMarks: Record<string, { lessonId: string | null }>;
 };
 interface Connection { db: unknown; goOffline: () => Promise<void>; goOnline: () => Promise<void> }
 
@@ -108,17 +111,38 @@ async function clearCloud(uid: string): Promise<void> {
   await testEnv.withSecurityRulesDisabled(async (context) => { await context.firestore().doc(libraryPath(uid)).delete(); });
 }
 
-/** جهاز واحد: تخزينه وعميله يبقيان بعد «إغلاق التطبيق» وإعادة فتحه. */
-async function createDevice(uid: string, { offline = false, localLibrary = '' } = {}) {
-  const connection = await connect(uid);
-  if (offline) await connection.goOffline();
+/**
+ * جهاز واحد: تخزينه وعميله يبقيان بعد «إغلاق التطبيق» وإعادة فتحه.
+ * uid = null يعني زائرًا. لكل حساب على الجهاز عميل بهويته، فترفض القواعد أي كتابة في حساب آخر.
+ */
+async function createDevice(initialUid: string | null, { offline = false, localLibrary = '' } = {}) {
   counter += 1;
-  const tag = `~device${counter}`;
-  const localUid = `${uid}${tag}`;
-  const user = { uid: localUid };
-  clients.set(tag, connection.db);
+  const deviceId = counter;
   const storage = new Map<string, string>();
-  if (localLibrary) storage.set(`library_local_v1_${localUid}`, localLibrary);
+  const accounts = new Map<string, { user: { uid: string }; connection: Connection }>();
+  const account = async (uid: string) => {
+    const known = accounts.get(uid);
+    if (known) return known;
+    const tag = `~device${deviceId}_${accounts.size}`;
+    const created = { user: { uid: `${uid}${tag}` }, connection: await connect(uid) };
+    clients.set(tag, created.connection.db);
+    accounts.set(uid, created);
+    return created;
+  };
+
+  let current: string | null = null;
+  const listeners = new Set<() => void>();
+  const setUser = (uid: string | null): void => { current = uid; listeners.forEach((notify) => notify()); };
+  const subscribe = (notify: () => void) => { listeners.add(notify); return () => { listeners.delete(notify); }; };
+  const getUser = () => (current === null ? null : accounts.get(current)!.user);
+  const connection = (): Connection => accounts.get(current!)!.connection;
+
+  if (initialUid !== null) {
+    const { user } = await account(initialUid);
+    current = initialUid;
+    if (offline) await connection().goOffline();
+    if (localLibrary) storage.set(`library_local_v1_${user.uid}`, localLibrary);
+  }
 
   const open = async () => {
     vi.resetModules();
@@ -128,7 +152,9 @@ async function createDevice(uid: string, { offline = false, localLibrary = '' } 
       safeSet: (key: string, value: string) => { storage.set(key, value); return true; },
       safeRemove: (key: string) => { storage.delete(key); },
     }));
-    vi.doMock('../Components/Auth/AuthContext', () => ({ useAuth: () => ({ user, authLoading: false }) }));
+    vi.doMock('../Components/Auth/AuthContext', () => ({
+      useAuth: () => ({ user: useSyncExternalStore(subscribe, getUser), authLoading: false }),
+    }));
     vi.doMock('../utils/logError', () => ({ logError: vi.fn() }));
     vi.doMock('../firebase/config', () => ({
       isFirebaseConfigured: true,
@@ -136,39 +162,59 @@ async function createDevice(uid: string, { offline = false, localLibrary = '' } 
     }));
     vi.doMock('firebase/firestore', firestoreModule);
     const { useUserLibrary } = await import('./useUserLibrary');
+    const { useStopMarks } = await import('./useStopMarks');
     const { useLibrarySync } = await import('./useLibrarySync');
-    const { isSyncDisabled } = await import('../utils/librarySync');
+    const sync = await import('../utils/librarySync');
 
     // الربط نفسه الموجود في App.tsx
     const view = renderHook(() => {
       const library = useUserLibrary();
+      const marks = useStopMarks();
       const data: LibrarySyncInput = {
         bookmarks: library.bookmarks, highlights: library.highlights, notes: library.notes,
-        readLessons: library.readLessons, stopMarks: {}, theme: 'dark',
+        readLessons: library.readLessons, stopMarks: marks.stopMarks, theme: 'dark',
       };
-      const sync = useLibrarySync({
-        ready: library.isDataLoaded,
+      const status = useLibrarySync({
+        ready: library.isDataLoaded && marks.stopMarksReady,
         data,
-        onMerged: (merged) => library.applyMergedLibrary(merged),
+        onMerged: (merged) => {
+          library.applyMergedLibrary(merged);
+          if (merged.stopMarks) marks.applyMergedStopMarks(merged.stopMarks);
+        },
       });
-      return { library, sync };
+      return { library, marks, status };
     });
     let mounted = true;
     const close = (): void => { if (mounted) { mounted = false; view.unmount(); } };
     cleanups.push(close);
-    return { close, isPaused: () => isSyncDisabled(localUid), get: () => view.result.current };
+    return { close, sync, get: () => view.result.current };
   };
 
   let app = await open();
   const library = () => app.get().library;
+  const loaded = () => waitFor(() => expect(library().isDataLoaded).toBe(true), SETTLE);
   return {
-    stored: () => JSON.parse(storage.get(`library_local_v1_${localUid}`) ?? '{}') as LibraryDoc,
+    stored: () => JSON.parse(storage.get(`library_local_v1_${getUser()!.uid}`) ?? '{}') as LibraryDoc,
     library,
-    isPaused: () => app.isPaused(),
+    marks: () => app.get().marks,
+    status: () => app.get().status.state,
+    isPaused: () => app.sync.isSyncDisabled(getUser()?.uid),
+    /** زر «استئناف المزامنة السحابية» في الإعدادات */
+    resumeSync: () => {
+      app.sync.requestLibraryResync(getUser()!.uid);
+      app.sync.setSyncDisabled(getUser()!.uid, false);
+    },
+    signIn: async (uid: string, { withoutNetwork = false } = {}) => {
+      await account(uid);
+      if (withoutNetwork) await accounts.get(uid)!.connection.goOffline();
+      setUser(uid);
+      await loaded();
+    },
+    signOut: async () => { setUser(null); await loaded(); },
     close: () => app.close(),
-    reopen: async () => { app.close(); app = await open(); await waitFor(() => expect(library().isDataLoaded).toBe(true), SETTLE); },
-    goOffline: () => connection.goOffline(),
-    goOnline: async () => { await connection.goOnline(); window.dispatchEvent(new Event('online')); },
+    reopen: async () => { app.close(); app = await open(); await loaded(); },
+    goOffline: () => connection().goOffline(),
+    goOnline: async () => { await connection().goOnline(); window.dispatchEvent(new Event('online')); },
     /** رجوع المستخدم إلى التطبيق: السحب الفوري عند focus */
     resume: async () => { window.dispatchEvent(new Event('focus')); await pause(700); },
     /** حفظ ملاحظة بلا انتظار الشبكة (وعد الكتابة لا يكتمل بلا اتصال) */
@@ -438,5 +484,172 @@ describe(`مزامنة جهازين (${EMULATOR ? 'محاكي Firestore' : 'خا
     await pause(1_500);
     expect(await readCloud(uid)).toBeUndefined();
     expect(a.library().notes['1']).toBe('تعديل أثناء الانقطاع');
+  }, 60_000);
+});
+
+const prayerBook: Lesson = { id: 60, bookName: 'كتاب الصلاة', chapterName: 'الباب الثاني', title: 'صفة الأذان', mainText: 'نص' };
+const sorted = (ids: string[] | undefined): string[] => [...(ids ?? [])].sort();
+
+/** زائر جمع من كل نوع يحفظه التطبيق */
+async function guestWithData(): Promise<Device> {
+  const device = await createDevice(null);
+  await waitFor(() => expect(device.library().isDataLoaded).toBe(true), SETTLE);
+  await device.run((lib) => lib.toggleBookmark('9'));
+  await device.run((lib) => lib.toggleReadLesson('4'));
+  await device.run((lib) => lib.addHighlight({ id: 'guest-h', lessonId: 2, text: 'فائدة الزائر' }));
+  await device.note('1', 'ملاحظة الزائر');
+  await device.note('2', 'ملاحظة ثانية للزائر');
+  device.marks().toggleStopMark(prayerBook);
+  await pause(50);
+  return device;
+}
+
+describe.runIf(EMULATOR)(`الزائر وتبديل الحسابات (${EMULATOR ? 'محاكي Firestore' : 'خادم وهمي'})`, () => {
+  const expectGuestData = (lib: Pick<LibraryDoc, 'bookmarks' | 'readLessons' | 'notes' | 'highlights'> | undefined) => {
+    expect(lib?.bookmarks).toEqual(['9']);
+    expect(lib?.readLessons).toEqual(['4']);
+    expect(lib?.notes).toEqual({ 1: 'ملاحظة الزائر', 2: 'ملاحظة ثانية للزائر' });
+    expect(lib?.highlights.map((h) => h.id)).toEqual(['guest-h']);
+  };
+
+  it('a1) زائر أنشأ حسابًا جديدًا: كل ما جمعه يُرفع ويظهر على جهاز ثان', async () => {
+    const uid = freshUid();
+    const a = await guestWithData();
+    await a.signIn(uid);
+    await waitFor(async () => expectGuestData(await readCloud(uid)), SETTLE);
+    expect(Object.values((await readCloud(uid))!.stopMarks)).toMatchObject([{ lessonId: '60' }]);
+    expect(a.isPaused()).toBe(false);
+    await waitFor(() => expect(a.status()).toBe('synced'), SETTLE);
+
+    const b = await createDevice(uid);
+    await waitFor(() => expectGuestData(b.library() as unknown as LibraryDoc), SETTLE);
+    expect(Object.values(b.marks().stopMarks)).toMatchObject([{ lessonId: '60' }]);
+
+    // المزامنة العادية تستمر بعدها في الاتجاهين
+    await b.run((lib) => lib.toggleBookmark('9'));
+    await waitFor(() => expect(a.library().bookmarks).toEqual([]), SETTLE);
+  }, 60_000);
+
+  it('a2) انقطاع الاتصال وإغلاق التطبيق قبل أول مزامنة لا يوقفانها', async () => {
+    const uid = freshUid();
+    const a = await guestWithData();
+    await a.signIn(uid, { withoutNetwork: true });
+    await a.run((lib) => lib.toggleBookmark('10'));
+    await a.reopen();
+    await a.goOnline();
+    await waitFor(async () => expect(sorted((await readCloud(uid))?.bookmarks)).toEqual(['10', '9']), SETTLE);
+    expect((await readCloud(uid))?.notes['1']).toBe('ملاحظة الزائر');
+    expect(a.isPaused()).toBe(false);
+  }, 60_000);
+
+  const existing = async (uid: string) => {
+    const old = Date.now() - 86_400_000;
+    await seedCloud(uid, {
+      bookmarks: ['5'], readLessons: ['1'], notes: { 1: 'ملاحظة السحابة', 3: 'سحابية فقط' },
+      highlights: [{ id: 'cloud-h', lessonId: 1, text: 'فائدة السحابة' } as LibraryDoc['highlights'][number]],
+      // المفضلة 9 حُذفت قديمًا من جهاز آخر، ثم أضافها الزائر حديثًا
+      updatedAt: { 'bm:5': old, 'read:1': old, 'note:1': old, 'note:3': old, 'hl:cloud-h': old, 'bm:9': old, theme: old },
+    });
+  };
+  const expectBoth = (lib: Pick<LibraryDoc, 'bookmarks' | 'readLessons' | 'notes' | 'highlights'> | undefined) => {
+    expect(sorted(lib?.bookmarks)).toEqual(['5', '9']);
+    expect(sorted(lib?.readLessons)).toEqual(['1', '4']);
+    expect(sorted(lib?.highlights.map((h) => h.id))).toEqual(['cloud-h', 'guest-h']);
+    expect(lib?.notes).toEqual({
+      1: 'ملاحظة السحابة\n\n[ملاحظة سابقة]: ملاحظة الزائر', 2: 'ملاحظة ثانية للزائر', 3: 'سحابية فقط',
+    });
+  };
+
+  it('b1) زائر دخل حسابًا له بيانات سحابية: اتحاد بلا فقد، والملاحظة المشتركة تجمع النصين', async () => {
+    const uid = freshUid();
+    await existing(uid);
+    const a = await guestWithData();
+    await a.signIn(uid);
+    await waitFor(async () => expectBoth(await readCloud(uid)), SETTLE);
+    await waitFor(() => expectBoth(a.library() as unknown as LibraryDoc), SETTLE);
+    const b = await createDevice(uid);
+    await waitFor(() => expectBoth(b.library() as unknown as LibraryDoc), SETTLE);
+  }, 60_000);
+
+  it('b2) إغلاق التطبيق بلا اتصال بين الدخول وأول مزامنة لا يُفقد أيًا من النصين', async () => {
+    const uid = freshUid();
+    await existing(uid);
+    const a = await guestWithData();
+    await a.signIn(uid, { withoutNetwork: true });
+    await a.reopen();
+    await a.goOnline();
+    await waitFor(async () => expectBoth(await readCloud(uid)), SETTLE);
+    await a.reopen();
+    await pause(800);
+    expectBoth(a.library() as unknown as LibraryDoc);
+  }, 60_000);
+
+  it('b3) الحساب تغيّر من جهاز آخر أثناء وضع الزائر: يبقى النص السحابي الأحدث مع نص الزائر', async () => {
+    const uid = freshUid();
+    const a = await syncedDevice(uid);
+    await a.signOut();
+    const b = await createDevice(uid);
+    await waitFor(() => expect(b.library().notes['1']).toBe('النص القديم'), SETTLE);
+    await b.note('1', 'النص الأحدث من B');
+    await waitFor(async () => expect((await readCloud(uid))?.notes['1']).toBe('النص الأحدث من B'), SETTLE);
+    await a.note('1', 'كتبها الزائر');
+    await a.signIn(uid);
+    const both = 'النص الأحدث من B\n\n[ملاحظة سابقة]: كتبها الزائر';
+    await waitFor(async () => expect((await readCloud(uid))?.notes['1']).toBe(both), SETTLE);
+    await waitFor(() => expect(b.library().notes['1']).toBe(both), SETTLE);
+    expect(a.library().notes['1']).toBe(both);
+  }, 60_000);
+
+  it('c) الخروج والدخول بحساب آخر على الجهاز نفسه: لا تسرّب، وكل حساب يرفع بياناته وحدها', async () => {
+    const [first, second, brandNew] = [freshUid(), freshUid(), freshUid()];
+    await seedCloud(second, { bookmarks: ['200'], notes: { 7: 'تخص الثاني' }, updatedAt: { 'bm:200': 1, 'note:7': 1, theme: 1 } });
+    const a = await syncedDevice(first);
+    // تعديل لم يُرفع بعد لحظة الخروج
+    await a.goOffline();
+    await a.note('1', 'خاص بالأول');
+    await a.signOut();
+    expect(a.library()).toMatchObject({ bookmarks: [], readLessons: [], notes: {}, highlights: [] });
+
+    await a.signIn(second);
+    await waitFor(() => expect(a.library().bookmarks).toEqual(['200']), SETTLE);
+    await a.run((lib) => lib.toggleBookmark('201'));
+    await waitFor(async () => expect(sorted((await readCloud(second))?.bookmarks)).toEqual(['200', '201']), SETTLE);
+    expect((await readCloud(second))?.notes).toEqual({ 7: 'تخص الثاني' });
+
+    // انتقال مباشر من حساب إلى حساب جديد تمامًا
+    await a.signIn(brandNew);
+    await a.run((lib) => lib.toggleBookmark('300'));
+    await waitFor(async () => expect((await readCloud(brandNew))?.bookmarks).toEqual(['300']), SETTLE);
+    expect(await readCloud(brandNew)).toMatchObject({ notes: {}, highlights: [], readLessons: [] });
+    expect(a.isPaused()).toBe(false);
+
+    await a.signOut();
+    await a.signIn(first);
+    await a.goOnline();
+    await waitFor(async () => expect((await readCloud(first))?.notes).toEqual({ 1: 'خاص بالأول' }), SETTLE);
+    expect((await readCloud(first))?.bookmarks).toEqual(['5']);
+    expect(sorted((await readCloud(second))?.bookmarks)).toEqual(['200', '201']);
+    expect((await readCloud(brandNew))?.bookmarks).toEqual(['300']);
+  }, 60_000);
+
+  it('d) بيانات مُسحت من جهاز آخر لا يعيدها هذا الجهاز ولو جاء ببيانات زائر، إلا باستئناف صريح', async () => {
+    const uid = freshUid();
+    const a = await syncedDevice(uid);
+    await a.signOut();
+    await a.run((lib) => lib.toggleBookmark('9'));
+    await clearCloud(uid);
+    await a.signIn(uid);
+    await waitFor(() => expect(a.isPaused()).toBe(true), SETTLE);
+    expect(a.status()).toBe('paused');
+    await a.run((lib) => lib.toggleBookmark('11'));
+    await a.reopen();
+    await a.resume();
+    await pause(800);
+    expect(await readCloud(uid)).toBeUndefined();
+    expect(sorted(a.library().bookmarks)).toEqual(['11', '5', '9']);
+
+    a.resumeSync();
+    await waitFor(async () => expect(sorted((await readCloud(uid))?.bookmarks)).toEqual(['11', '5', '9']), SETTLE);
+    expect(a.isPaused()).toBe(false);
   }, 60_000);
 });
