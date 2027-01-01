@@ -168,8 +168,8 @@ describe('firestore.rules versus backup coverage', () => {
   const fromRules = [...collectionPatternsFromRules(readFileSync('firestore.rules', 'utf8'))].map(normalize).sort();
 
   it('reads the real rule paths, including nested ones', () => {
-    expect(fromRules).toHaveLength(12);
-    expect(fromRules).toEqual(expect.arrayContaining(['lessons', 'users/{}/data', 'users/{}/notes', 'lessonRevisions/{}/versions', 'stats/views/counters']));
+    expect(fromRules).toHaveLength(13);
+    expect(fromRules).toEqual(expect.arrayContaining(['lessons', 'accountDeletions', 'users/{}/data', 'users/{}/notes', 'lessonRevisions/{}/versions', 'stats/views/counters']));
   });
 
   it('covers every collection that the rules open to clients', () => {

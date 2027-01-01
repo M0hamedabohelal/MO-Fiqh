@@ -28,6 +28,7 @@ export const REQUIRED_COLLECTION_PATTERNS = Object.freeze([
   'users',
   'users/{uid}/data',
   'users/{uid}/notes',
+  'accountDeletions',
   'stats',
   'stats/views/counters',
 ]);
