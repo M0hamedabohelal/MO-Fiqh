@@ -140,6 +140,21 @@ async function openLesson(page: Page, id: number): Promise<void> {
   await expect(page.getByRole('textbox', { name: 'ملاحظاتك حول هذه المسألة' })).toBeVisible({ timeout: 30_000 });
 }
 
+/** ينتظر تفعيل Service Worker وتحكمه بالصفحة: بعدها فقط يُعدّ الموقع «زُير مرة» وجاهزًا بلا اتصال */
+async function waitForServiceWorker(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready;
+    if (!navigator.serviceWorker.controller) {
+      await new Promise<void>((resolve) => {
+        navigator.serviceWorker.addEventListener('controllerchange', () => resolve(), { once: true });
+        if (navigator.serviceWorker.controller) resolve();
+        // مهلة أمان
+        setTimeout(resolve, 5000);
+      });
+    }
+  });
+}
+
 test.describe('المسارات الحرجة', () => {
   test('1) فهرس الكتب يعرض المحتوى الحقيقي', async ({ page }) => {
     const errors = collectErrors(page);
@@ -349,18 +364,7 @@ test.describe('المسارات الحرجة', () => {
   test('10) وضع عدم الاتصال (Offline Mode): التطبيق يعمل ويتصفح المحتوى بلا اتصال بالإنترنت', async ({ context, page }) => {
     await openBooks(page);
 
-    // انتظار تفعيل Service Worker والتحكم بالصفحة بالكامل
-    await page.evaluate(async () => {
-      await navigator.serviceWorker.ready;
-      if (!navigator.serviceWorker.controller) {
-        await new Promise<void>((resolve) => {
-          navigator.serviceWorker.addEventListener('controllerchange', () => resolve(), { once: true });
-          if (navigator.serviceWorker.controller) resolve();
-          // مهلة أمان
-          setTimeout(resolve, 5000);
-        });
-      }
-    });
+    await waitForServiceWorker(page);
 
     // قطع الشبكة بالكامل
     await context.setOffline(true);
@@ -383,6 +387,44 @@ test.describe('المسارات الحرجة', () => {
     } finally {
       await context.setOffline(false);
     }
+  });
+
+  // الرابط الذي ينسخه زر المشاركة هو المسار النظيف (/lessons/5/)، لا رابط الهاش
+  test('27) رابط مشاركة يُفتح بلا اتصال بعد زيارة سابقة للموقع: المسألة والكتاب يعملان (27-T3)', async ({ context, page }) => {
+    await openBooks(page);
+    await waitForServiceWorker(page);
+    await page.close();
+    await context.setOffline(true);
+    const shared = await context.newPage();
+    try {
+      await shared.goto('/lessons/5/?utm_source=whatsapp', { waitUntil: 'domcontentloaded' });
+      await expect(shared.getByRole('heading', { level: 1, name: /المسألة الخامسة/ })).toBeVisible({ timeout: 30_000 });
+      await expect(shared.getByRole('textbox', { name: 'ملاحظاتك حول هذه المسألة' })).toBeVisible();
+
+      await shared.goto(`/books/${encodeURIComponent(TRI)}/`, { waitUntil: 'domcontentloaded' });
+      await expect(shared.getByRole('button', { name: /الباب الأول/ }).first()).toBeVisible({ timeout: 30_000 });
+    } finally {
+      await context.setOffline(false);
+    }
+
+    // مع الاتصال لا يتغير شيء: الرابط نفسه يعرض الصفحة الثابتة من الشبكة
+    await shared.goto('/lessons/5/', { waitUntil: 'domcontentloaded' });
+    await expect(shared.locator('a.cta')).toHaveAttribute('href', /\/#\/lesson\/5$/);
+  });
+
+  test('28) من فتح رابط مشاركة بلا اتصال يبقى في التطبيق بعد عودة الاتصال وإعادة التحميل', async ({ context, page }) => {
+    await openBooks(page);
+    await waitForServiceWorker(page);
+    await context.setOffline(true);
+    try {
+      await page.goto('/lessons/5/', { waitUntil: 'domcontentloaded' });
+      await expect(page.getByRole('textbox', { name: 'ملاحظاتك حول هذه المسألة' })).toBeVisible({ timeout: 30_000 });
+    } finally {
+      await context.setOffline(false);
+    }
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(page.getByRole('textbox', { name: 'ملاحظاتك حول هذه المسألة' })).toBeVisible({ timeout: 30_000 });
+    await expect(page).toHaveURL(/\/#\/lesson\/5$/);
   });
 
   // 11. الهيرو لزائر جديد (بلا كاش): تأجيل اتصال السحابة على الهيرو كان يُبقي شاشة

@@ -41,6 +41,14 @@ export default defineConfig({
         navigateFallbackDenylist: [/^\/lessons/, /^\/books/, /^\/og\//, /\.pdf$/],
         runtimeCaching: [
           {
+            // روابط المشاركة (/lessons/5/ و/books/…/): الشبكة دائمًا، فالصفحة الثابتة وتحديثاتها
+            // كما هي. عند غياب الشبكة فقط يُفتح التطبيق المخزَّن، وهو يفهم المسار النظيف بنفسه.
+            urlPattern: ({ request, sameOrigin, url }) =>
+              sameOrigin && request.mode === 'navigate' && /^\/(lessons|books)(\/|$)/.test(url.pathname),
+            handler: 'NetworkOnly',
+            options: { precacheFallback: { fallbackURL: '/index.html' } },
+          },
+          {
             urlPattern: /\.(?:woff|woff2)$/i,
             handler: 'CacheFirst',
             options: {
