@@ -192,13 +192,19 @@ async function createDevice(initialUid: string | null, { offline = false, localL
 
   let app = await open();
   const library = () => app.get().library;
-  const loaded = () => waitFor(() => expect(library().isDataLoaded).toBe(true), SETTLE);
+  const loaded = async () => {
+    // يمنح React دورة يرسم فيها تبديل الحساب، وإلا قرأنا حالة الحساب السابق
+    await pause(20);
+    await waitFor(() => expect(library().isDataLoaded).toBe(true), SETTLE);
+  };
   return {
     stored: () => JSON.parse(storage.get(`library_local_v1_${getUser()!.uid}`) ?? '{}') as LibraryDoc,
     library,
     marks: () => app.get().marks,
     status: () => app.get().status.state,
     isPaused: () => app.sync.isSyncDisabled(getUser()?.uid),
+    /** الحالة التي تركها الخلل عند من أصابه قبل الإصلاح */
+    pauseSync: () => app.sync.setSyncDisabled(getUser()!.uid, true),
     /** زر «استئناف المزامنة السحابية» في الإعدادات */
     resumeSync: () => {
       app.sync.requestLibraryResync(getUser()!.uid);
@@ -504,7 +510,7 @@ async function guestWithData(): Promise<Device> {
   return device;
 }
 
-describe.runIf(EMULATOR)(`الزائر وتبديل الحسابات (${EMULATOR ? 'محاكي Firestore' : 'خادم وهمي'})`, () => {
+describe(`الزائر وتبديل الحسابات (${EMULATOR ? 'محاكي Firestore' : 'خادم وهمي'})`, () => {
   const expectGuestData = (lib: Pick<LibraryDoc, 'bookmarks' | 'readLessons' | 'notes' | 'highlights'> | undefined) => {
     expect(lib?.bookmarks).toEqual(['9']);
     expect(lib?.readLessons).toEqual(['4']);
@@ -539,6 +545,19 @@ describe.runIf(EMULATOR)(`الزائر وتبديل الحسابات (${EMULATOR
     await a.goOnline();
     await waitFor(async () => expect(sorted((await readCloud(uid))?.bookmarks)).toEqual(['10', '9']), SETTLE);
     expect((await readCloud(uid))?.notes['1']).toBe('ملاحظة الزائر');
+    expect(a.isPaused()).toBe(false);
+  }, 60_000);
+
+  it('a3) من توقفت مزامنته بسبب الخلل سابقًا: يرى أنها متوقفة، والاستئناف يرفع كل شيء', async () => {
+    const uid = freshUid();
+    const a = await guestWithData();
+    await a.signIn(uid, { withoutNetwork: true });
+    a.pauseSync();
+    await a.reopen();
+    await a.goOnline();
+    await waitFor(() => expect(a.status()).toBe('paused'), SETTLE);
+    a.resumeSync();
+    await waitFor(async () => expectGuestData(await readCloud(uid)), SETTLE);
     expect(a.isPaused()).toBe(false);
   }, 60_000);
 

@@ -458,7 +458,8 @@ describe('useLibrarySync — مزامنة حيّة', () => {
   }, 15000);
 
   it('حذف المستند سحابيًا يوقف المزامنة حتى لو لم يسبق الدفع في الجلسة', async () => {
-    localStorage.setItem('library_stamps_v1_u1', JSON.stringify({ 'bm:1': 1 }));
+    // كل مزامنة سابقة تركت ختم الثيم مع بقية الأختام
+    localStorage.setItem('library_stamps_v1_u1', JSON.stringify({ theme: 1, 'bm:1': 1 }));
     const { unmount } = renderHook(() => useLibrarySync({
       ready: true, data: baseData({ bookmarks: ['1'] }), onMerged: vi.fn(),
     }));
@@ -598,5 +599,29 @@ describe('useLibrarySync — مزامنة حيّة', () => {
     await waitFor(() => expect(setDoc).toHaveBeenCalledTimes(2), { timeout: 3000 });
     expect(written(1)).toMatchObject({ notes: { 5: 'ثان' }, updatedAt: { 'note:5': editedAt + 5_000 } });
     unmount();
+  }, 15000);
+
+  it('أول رفع لحساب جديد لم يكتمل ثم أُعيد فتح التطبيق: يُعاد الرفع ولا تتوقف المزامنة', async () => {
+    setDoc.mockImplementationOnce(() => new Promise<void>(() => {}));
+    const open = () => renderHook(() => useLibrarySync({ ready: true, data: baseData({ bookmarks: ['1'] }), onMerged: vi.fn() }));
+    const first = open();
+    await waitFor(() => expect(snapshotCb).toBeTruthy(), { timeout: 3000 });
+    await act(async () => { snapshotCb?.(missing(false)); });
+    await waitFor(() => expect(setDoc).toHaveBeenCalledTimes(1), { timeout: 3000 });
+    first.unmount();
+
+    snapshotCb = null;
+    const second = open();
+    await waitFor(() => expect(snapshotCb).toBeTruthy(), { timeout: 3000 });
+    await act(async () => { snapshotCb?.(missing(false)); });
+    await waitFor(() => expect(setDoc).toHaveBeenCalledTimes(2), { timeout: 3000 });
+    expect(isSyncDisabled('u1')).toBe(false);
+
+    // بعد نجاح الرفع يعود الغياب دليلًا على مسح متعمد
+    await waitFor(() => expect(JSON.parse(localStorage.getItem('library_stamps_v1_u1') ?? '{}').theme).toEqual(expect.any(Number)), { timeout: 3000 });
+    await act(async () => { snapshotCb?.(missing(false)); });
+    expect(isSyncDisabled('u1')).toBe(true);
+    second.unmount();
+    setSyncDisabled('u1', false);
   }, 15000);
 });

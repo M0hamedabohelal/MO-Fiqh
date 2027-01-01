@@ -26,8 +26,11 @@ import {
   consumeLibraryResync,
   stampsStorageKey,
   readLocalStamps,
-  takePreSyncEdits,
+  hasSyncedBefore,
+  takeGuestNotes,
+  reconcileGuestNotes,
   getSyncEpoch,
+  KEYS,
 } from '../utils/librarySync';
 import { registerBackgroundSync, onConnectivityRestored } from '../utils/backgroundSync';
 import type { HighlightItem } from '../types';
@@ -169,9 +172,7 @@ export function useLibrarySync({ ready, data, onMerged }: UseLibrarySyncArgs): L
     // أختام كتبها مسار آخر (تعديل المستخدم/ترحيل الضيف/الاستعادة) بعد تحميل هذا الخطاف:
     // ندمجها قبل الحسم حتى لا تفوز نسخة السحابة القديمة أو شاهد حذفها على تعديل أحدث.
     if (uid) {
-      const preSync = takePreSyncEdits(uid);
-      const local = { ...(cloudRaw ? preSync : {}), ...readLocalStamps(uid) };
-      for (const [key, stamp] of Object.entries(local)) {
+      for (const [key, stamp] of Object.entries(readLocalStamps(uid))) {
         if (typeof stamp === 'number' && stamp > (stampsRef.current[key] ?? 0)) {
           stampsRef.current[key] = stamp;
         }
@@ -179,6 +180,8 @@ export function useLibrarySync({ ready, data, onMerged }: UseLibrarySyncArgs): L
     }
 
     const local = toSyncable(dataRef.current, stampsRef.current);
+    // لقطة الخادم تحسم ملاحظات الزائر المستوردة؛ لقطة الكاش قد تكون أقدم من السحابة
+    const guestNotes = uid && !fromCache ? takeGuestNotes(uid) : {};
     if (!cloudRaw) {
       if (isSyncDisabled(uid)) {
         lastPushedRef.current = '';
@@ -192,10 +195,10 @@ export function useLibrarySync({ ready, data, onMerged }: UseLibrarySyncArgs): L
         schedulePushRef.current();
         return;
       }
-      // وجود أختام محلية يعني أن المستند كان موجودًا ثم حُذف — حتى لو لم ندفع في هذه الجلسة.
+      // مزامنة سابقة على هذا الجهاز تعني أن المستند كان موجودًا ثم حُذف — حتى لو لم ندفع في هذه الجلسة.
       // الاعتماد على lastPushedRef وحده كان يسمح لإعادة التشغيل أو جهاز آخر بإحياء المحذوف.
-      if (Object.keys(stampsRef.current).length > 0) {
-        if (uid) setSyncDisabled(uid, true);
+      if (uid && hasSyncedBefore(readLocalStamps(uid))) {
+        setSyncDisabled(uid, true);
         lastPushedRef.current = '';
         return;
       }
@@ -228,7 +231,7 @@ export function useLibrarySync({ ready, data, onMerged }: UseLibrarySyncArgs): L
       return;
     }
 
-    const merged: SyncableLibrary = mergeLibraries(cloud, local);
+    const merged: SyncableLibrary = mergeLibraries(cloud, reconcileGuestNotes(local, cloud, guestNotes));
     const localSignature = librarySignature(local);
     const mergedSignature = librarySignature(merged);
     if (!fromCache && mergedSignature === cloudSignature) confirmCloud(cloudSignature);
@@ -385,7 +388,10 @@ export function useLibrarySync({ ready, data, onMerged }: UseLibrarySyncArgs): L
         stampsRef.current = cleanStamps;
         // أختام أحدث من هذه الدفعة تخص تعديلات لم تدخلها بعد: تبقى محفوظة ولا تُرفع معها
         const newerEdits = Object.entries(readLocalStamps(runUid)).filter(([key, stamp]) => stamp > (stamps[key] ?? 0));
-        safeSet(stampsStorageKey(runUid), JSON.stringify({ ...cleanStamps, ...Object.fromEntries(newerEdits) }));
+        const writeAhead = { ...cleanStamps, ...Object.fromEntries(newerEdits) };
+        // أول رفع للحساب لم يؤكَّد بعد: بلا ختم الثيم، وإلا بدا انقطاعه لاحقًا كأنه مسح متعمد
+        if (!hasSyncedBefore(edits)) delete writeAhead[KEYS.theme];
+        safeSet(stampsStorageKey(runUid), JSON.stringify(writeAhead));
 
         // مسح البيانات بدأ أثناء تجهيز الدفعة: لا تكتب شيئًا أصلًا
         if (generationRef.current !== generation || currentUidRef.current !== runUid) return;
@@ -409,6 +415,11 @@ export function useLibrarySync({ ready, data, onMerged }: UseLibrarySyncArgs): L
           try { await fs.deleteDoc(fs.doc(db, libraryDocPath(runUid))); } catch { /* الحذف القادم سيكرره */ }
           return;
         }
+
+        // المستند موجود الآن في السحابة: غيابه بعد هذه اللحظة يعني مسحًا متعمدًا
+        safeSet(stampsStorageKey(runUid), JSON.stringify({
+          ...readLocalStamps(runUid), [KEYS.theme]: cleanStamps[KEYS.theme],
+        }));
 
         // تبديل الحساب أثناء الكتابة: لا تلمس مراجع الجلسة الجديدة ولا تختم نجاحًا لحساب آخر
         if (generationRef.current !== generation || currentUidRef.current !== runUid) return;
