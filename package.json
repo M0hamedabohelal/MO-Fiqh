@@ -15,7 +15,7 @@
     "deadcode": "knip",
     "preview": "vite preview",
     "test": "vitest run",
-    "test:rules": "vitest run src/firebase/rules.test.ts",
+    "test:rules": "vitest run src/firebase/rules.test.ts src/hooks/librarySync.twoDevices.test.ts",
     "test:rules:emulator": "npm exec --yes --package=firebase-tools@15 -- firebase emulators:exec --project=fqh-rules-test --only firestore \"npm run test:rules\"",
     "backup": "node scripts/backup-firestore.mjs",
     "check:backup-key": "node scripts/check-backup-key.mjs",
