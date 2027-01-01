@@ -42,8 +42,9 @@ export function toSyncable(src: LibrarySyncInput, stamps: Record<string, number>
 
 /**
  * يحسب أختام `updatedAt` للدفعة الجارية قبل رفعها:
- * - كل عنصر جديد أو تغيّر عن آخر حالة معروفة (`prev`) يُختم بالآن.
- * - كل عنصر كان موجودًا في `prev` وغاب عن الحمولة (حُذف) يُختم بالآن — شاهد حذف قابل للنشر.
+ * - كل عنصر أُضيف أو تغيّر أو حُذف عن آخر حالة معروفة (`prev`) يحمل لحظة تعديله من `edits`،
+ *   أو «الآن» إن لم تُسجَّل له لحظة. إبقاء لحظة التعديل يمنع تعديلًا قديمًا رُفع متأخرًا
+ *   من الفوز على تعديل أحدث من جهاز آخر.
  * - عنصر موجود مسبقًا بلا طابع يُختم أيضًا (ترحيل بيانات قديمة).
  * بقية الأختام السابقة تبقى كما هي.
  */
@@ -52,18 +53,22 @@ export function computePushStamps(
   prev: SyncableLibrary,
   stamps: Record<string, number>,
   now = Date.now(),
+  edits: Record<string, number> = {},
 ): Record<string, number> {
   const next: Record<string, number> = { ...stamps };
+  const stampChange = (key: string): void => {
+    const base = prev.updatedAt?.[key] ?? stamps[key] ?? 0;
+    const editedAt = edits[key] ?? 0;
+    next[key] = editedAt > base ? editedAt : Math.max(now, base + 1);
+  };
 
   // أختام الملاحظات الحالية (المعدلة/الجديدة) والمحذوفة حديثًا
   Object.entries(payload.notes).forEach(([id, text]) => {
     const key = KEYS.note(id);
-    if (prev.notes[id] !== text || !(key in next)) {
-      next[key] = now;
-    }
+    if (prev.notes[id] !== text || !(key in next)) stampChange(key);
   });
   Object.keys(prev.notes ?? {}).forEach((id) => {
-    if (!(id in payload.notes)) next[KEYS.note(id)] = now;
+    if (!(id in payload.notes)) stampChange(KEYS.note(id));
   });
 
   // أختام الفوائد الحالية والمحذوفة حديثًا
@@ -71,43 +76,31 @@ export function computePushStamps(
     const hid = byId(h);
     const key = KEYS.highlight(hid);
     const previous = prev.highlights.find((curr) => byId(curr) === hid);
-    if (!previous || highlightSignature(previous) !== highlightSignature(h) || !(key in next)) {
-      next[key] = Math.max(now, (next[key] ?? 0) + 1);
-    }
+    if (!previous || highlightSignature(previous) !== highlightSignature(h) || !(key in next)) stampChange(key);
   });
   (prev.highlights ?? []).forEach((h: HighlightItem) => {
     const hid = byId(h);
-    if (!payload.highlights.some((curr) => byId(curr) === hid)) {
-      next[KEYS.highlight(hid)] = now;
-    }
+    if (!payload.highlights.some((curr) => byId(curr) === hid)) stampChange(KEYS.highlight(hid));
   });
 
   // أختام المفضلة الحالية (الجديدة) والمحذوفة حديثًا (حذف المفضلة يصبح قابلاً للنشر)
   payload.bookmarks.forEach((id: string) => {
     const key = KEYS.bookmark(id);
-    if (!prev.bookmarks.includes(id) || !(key in next)) {
-      next[key] = now;
-    }
+    if (!prev.bookmarks.includes(id) || !(key in next)) stampChange(key);
   });
   (prev.bookmarks ?? []).forEach((id: string | number) => {
     const bid = String(id);
-    if (!payload.bookmarks.includes(bid)) {
-      next[KEYS.bookmark(bid)] = now;
-    }
+    if (!payload.bookmarks.includes(bid)) stampChange(KEYS.bookmark(bid));
   });
 
   // أختام المسائل المقروءة الحالية (الجديدة) والمحذوفة حديثًا
   payload.readLessons.forEach((id: string) => {
     const key = KEYS.read(id);
-    if (!prev.readLessons.includes(id) || !(key in next)) {
-      next[key] = now;
-    }
+    if (!prev.readLessons.includes(id) || !(key in next)) stampChange(key);
   });
   (prev.readLessons ?? []).forEach((id: string | number) => {
     const rid = String(id);
-    if (!payload.readLessons.includes(rid)) {
-      next[KEYS.read(rid)] = now;
-    }
+    if (!payload.readLessons.includes(rid)) stampChange(KEYS.read(rid));
   });
 
   if (payload.theme !== prev.theme || !(KEYS.theme in next)) {

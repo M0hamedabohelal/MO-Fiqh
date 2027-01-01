@@ -12,11 +12,17 @@ interface NotesCardProps {
   onSave: (lessonId: number | string, text: string) => void | Promise<void | NoteSaveResult>;
 }
 
+const SAVED_LABELS: Record<NoteSaveResult, string> = {
+  cloud: 'تم الحفظ بنجاح ✓',
+  local: 'تم الحفظ على الجهاز ✓',
+  queued: 'حُفظ على الجهاز، وسيُرفع عند عودة الاتصال ✓',
+};
+
 const NotesCard = ({ lessonId, lessonTitle, bookName, chapterName, note, onSave }: NotesCardProps) => {
   const [text, setText] = useState(note || '');
   const [prevSnapshot, setPrevSnapshot] = useState<{ lessonId: number | string; note: string }>({ lessonId, note: note || '' });
   const [saved, setSaved] = useState(false);
-  const [savedLocally, setSavedLocally] = useState(false);
+  const [savedLabel, setSavedLabel] = useState(SAVED_LABELS.cloud);
   const [saving, setSaving] = useState(false);
   // تنبيه داخلي بدل alert() — يظهر داخل البطاقة ويختفي تلقائيًا
   const [notice, setNotice] = useState<string | null>(null);
@@ -45,7 +51,7 @@ const NotesCard = ({ lessonId, lessonTitle, bookName, chapterName, note, onSave 
     setNotice(null);
     try {
       const result = await onSave(lessonId, text);
-      setSavedLocally(result === 'local');
+      setSavedLabel(SAVED_LABELS[result || 'cloud']);
       setSaved(true);
       setTimeout(() => setSaved(false), 2000);
     } catch (error) {
@@ -190,7 +196,7 @@ const NotesCard = ({ lessonId, lessonTitle, bookName, chapterName, note, onSave 
           transition: 'all 0.3s ease'
         }}
       >
-        {saving ? 'جارٍ الحفظ...' : saved ? (savedLocally ? 'تم الحفظ على الجهاز ✓' : 'تم الحفظ بنجاح ✓') : <><FiSave className="ms-2" /> حفظ الملاحظات</>}
+        {saving ? 'جارٍ الحفظ...' : saved ? savedLabel : <><FiSave className="ms-2" /> حفظ الملاحظات</>}
       </button>
     </motion.div>
   );

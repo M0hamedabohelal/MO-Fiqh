@@ -90,4 +90,19 @@ describe('main content access and loading', () => {
     expect(await screen.findByText('المحتوى المحفوظ')).toBeTruthy();
     expect(screen.queryByRole('alert')).toBeNull();
   });
+  it('waits for the cloud before saying a lesson does not exist (27-I3)', async () => {
+    Object.assign(state.value, {
+      currentView: 'reading', currentLesson: undefined, contentSource: 'cache',
+      lessons: [{ id: 1 } as AppContextValue['lessons'][number]], cloudStatus: 'syncing', cloudLessonsLoaded: false,
+    });
+    const { rerender } = render(<AppLayout />);
+    expect(screen.getByText('جارٍ تحميل المسألة...')).toBeTruthy();
+    expect(screen.queryByText('المسألة غير موجودة')).toBeNull();
+    for (const settled of [{ cloudLessonsLoaded: true }, { cloudLessonsLoaded: false, cloudStatus: 'offline' }]) {
+      Object.assign(state.value, settled);
+      rerender(<AppLayout />);
+      expect(screen.getByText('المسألة غير موجودة')).toBeTruthy();
+      expect(screen.queryByText('جارٍ تحميل المسألة...')).toBeNull();
+    }
+  });
 });

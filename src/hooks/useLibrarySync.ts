@@ -3,7 +3,7 @@ import { useOnlineStatus } from './useOnlineStatus';
 import { useAuth } from '../Components/Auth/AuthContext';
 import { isFirebaseConfigured } from '../firebase/config';
 import { logError } from '../utils/logError';
-import { safeGet, safeSet, safeParse } from '../utils/safeStorage';
+import { safeSet } from '../utils/safeStorage';
 import {
   emptyLibrary,
   libraryDocPath,
@@ -25,6 +25,8 @@ import {
   subscribeSyncDisabled,
   consumeLibraryResync,
   stampsStorageKey,
+  readLocalStamps,
+  takePreSyncEdits,
   getSyncEpoch,
 } from '../utils/librarySync';
 import { registerBackgroundSync, onConnectivityRestored } from '../utils/backgroundSync';
@@ -91,7 +93,7 @@ export function useLibrarySync({ ready, data, onMerged }: UseLibrarySyncArgs): L
   // تحميل الأختام الزمنية المحلية عند معرفة المستخدم
   useEffect(() => {
     if (uid) {
-      stampsRef.current = safeParse<Record<string, number>>(safeGet(stampsStorageKey(uid)), {});
+      stampsRef.current = readLocalStamps(uid);
     } else {
       stampsRef.current = {};
     }
@@ -164,11 +166,12 @@ export function useLibrarySync({ ready, data, onMerged }: UseLibrarySyncArgs): L
     // اعتبارها حذفًا كان يعطّل المزامنة أو يستبدل السحابة بمكتبة محلية ناقصة.
     if (cloudRaw === null && fromCache) return;
 
-    // أختام كتبها مسار آخر (ترحيل الضيف/الاستعادة) بعد تحميل هذا الخطاف:
-    // ندمجها قبل الحسم حتى لا يبتلع شاهد حذف سحابي عنصرًا مستوردًا.
+    // أختام كتبها مسار آخر (تعديل المستخدم/ترحيل الضيف/الاستعادة) بعد تحميل هذا الخطاف:
+    // ندمجها قبل الحسم حتى لا تفوز نسخة السحابة القديمة أو شاهد حذفها على تعديل أحدث.
     if (uid) {
-      const stored = safeParse<Record<string, number>>(safeGet(stampsStorageKey(uid)), {});
-      for (const [key, stamp] of Object.entries(stored)) {
+      const preSync = takePreSyncEdits(uid);
+      const local = { ...(cloudRaw ? preSync : {}), ...readLocalStamps(uid) };
+      for (const [key, stamp] of Object.entries(local)) {
         if (typeof stamp === 'number' && stamp > (stampsRef.current[key] ?? 0)) {
           stampsRef.current[key] = stamp;
         }
@@ -238,7 +241,8 @@ export function useLibrarySync({ ready, data, onMerged }: UseLibrarySyncArgs): L
 
     if (mergedSignature !== localSignature) {
       applyingRef.current = true;
-      lastPushedRef.current = mergedSignature;
+      // إن بقي في الدمج تعديل محلي لا تعرفه السحابة فلا نعدّه «مرفوعًا»، وإلا أُسقط رفعه
+      lastPushedRef.current = mergedSignature === cloudSignature ? mergedSignature : '';
       onMergedRef.current({
         bookmarks: merged.bookmarks,
         highlights: merged.highlights,
@@ -288,6 +292,9 @@ export function useLibrarySync({ ready, data, onMerged }: UseLibrarySyncArgs): L
         const ref = fs.doc(db, libraryDocPath(uid));
         unsubscribe = fs.onSnapshot(
           ref,
+          // بدونها لا يُبلَّغ تأكيد الخادم حين يطابق الكاش، فتبقى الحالة السحابية «مجهولة»
+          // ولا يُرفع ما عُدّل بلا اتصال بعد عودته.
+          { includeMetadataChanges: true },
           (snap) => {
             if (cancelled || !cloudEnabled(uid) || getSyncEpoch(uid) !== epoch) return;
             const fromCache = snap.metadata?.fromCache === true || snap.metadata?.hasPendingWrites === true;
@@ -347,6 +354,8 @@ export function useLibrarySync({ ready, data, onMerged }: UseLibrarySyncArgs): L
     const payload = toSyncable(dataRef.current, {});
     const signature = librarySignature(payload);
     if (signature === lastPushedRef.current) return;
+    // تُلتقط مع الحمولة في اللحظة نفسها: تعديل يقع أثناء الرفع لا يُنسب ختمه لنصّ أقدم
+    const edits = readLocalStamps(uid);
 
     pushingRef.current = true;
     pendingPushSignatureRef.current = signature;
@@ -367,14 +376,16 @@ export function useLibrarySync({ ready, data, onMerged }: UseLibrarySyncArgs): L
         if (generationRef.current !== generation || currentUidRef.current !== runUid
           || getSyncEpoch(runUid) !== policyEpoch || !cloudEnabled(runUid)) return;
         const prev = previousDataRef.current;
-        const stamps = computePushStamps(payload, prev, stampsRef.current, now);
+        const stamps = computePushStamps(payload, prev, stampsRef.current, now, edits);
 
         const cleanStamps = pruneTombstones(stamps, payload, now);
 
         // كتابة الشواهد قبل الدفع (write-ahead): لو فشل الدفع أو أُغلق التطبيق فقدنا
         // شاهد الحذف وعاد العنصر المحذوف من السحابة. الشاهد يُحفظ أولًا ويُصحّح بعد النجاح.
         stampsRef.current = cleanStamps;
-        if (uid) safeSet(stampsStorageKey(uid), JSON.stringify(cleanStamps));
+        // أختام أحدث من هذه الدفعة تخص تعديلات لم تدخلها بعد: تبقى محفوظة ولا تُرفع معها
+        const newerEdits = Object.entries(readLocalStamps(runUid)).filter(([key, stamp]) => stamp > (stamps[key] ?? 0));
+        safeSet(stampsStorageKey(runUid), JSON.stringify({ ...cleanStamps, ...Object.fromEntries(newerEdits) }));
 
         // مسح البيانات بدأ أثناء تجهيز الدفعة: لا تكتب شيئًا أصلًا
         if (generationRef.current !== generation || currentUidRef.current !== runUid) return;
@@ -403,7 +414,7 @@ export function useLibrarySync({ ready, data, onMerged }: UseLibrarySyncArgs): L
         if (generationRef.current !== generation || currentUidRef.current !== runUid) return;
 
         // نجحت الكتابة: الآن فقط نعتمد الحالة السابقة وآخر توقيع
-        previousDataRef.current = payload;
+        previousDataRef.current = { ...payload, updatedAt: cleanStamps };
         lastPushedRef.current = signature;
         pendingPushSignatureRef.current = '';
         retryCountRef.current = 0;

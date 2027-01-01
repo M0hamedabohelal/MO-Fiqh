@@ -126,4 +126,14 @@ describe('computePushStamps', () => {
     const stamps = computePushStamps(lib({ bookmarks: ['1'] }), lib({ bookmarks: ['1'] }), { unrelated: 42 }, now);
     expect(stamps.unrelated).toBe(42);
   });
+
+  it('يرفع التعديل بلحظة وقوعه لا بلحظة الرفع، ولا يتبنى ختمًا لعنصر لم يتغير في الحمولة', () => {
+    const prev = lib({ notes: { '5': 'قديم', '6': 'ثابت' }, bookmarks: ['1'], updatedAt: { 'note:5': 10, 'note:6': 10, 'bm:1': 10 } });
+    const stamps = computePushStamps(
+      lib({ notes: { '5': 'جديد', '6': 'ثابت' } }), prev, prev.updatedAt, now, { 'note:5': 700, 'bm:1': 800, 'note:6': 900 },
+    );
+    expect(stamps['note:5']).toBe(700);
+    expect(stamps['bm:1']).toBe(800);
+    expect(stamps['note:6']).toBe(10);
+  });
 });

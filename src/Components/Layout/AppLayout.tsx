@@ -45,7 +45,7 @@ const AppLayout = () => {
     selectedBookName,
     setCurrentView,
     onOpenSearch, onOpenLogin,
-    contentReady, isOffline, reloadFromCloud,
+    contentReady, isOffline, reloadFromCloud, cloudStatus, cloudLessonsLoaded,
   } = useApp();
 
   const [retrying, setRetrying] = useState(false);
@@ -196,7 +196,12 @@ const AppLayout = () => {
                 </ErrorBoundary>
               )}
 
-              {currentView === 'reading' && !currentLesson && (
+              {/* قد تكون المسألة أحدث من النسخة المحلية: لا نقول «غير موجودة» قبل جواب السحابة */}
+              {currentView === 'reading' && !currentLesson && !cloudLessonsLoaded && cloudStatus === 'syncing' && !isOffline && (
+                <ViewSpinner label="جارٍ تحميل المسألة..." />
+              )}
+
+              {currentView === 'reading' && !currentLesson && (cloudLessonsLoaded || cloudStatus !== 'syncing' || isOffline) && (
                   <ErrorState
                     kind="notfound"
                     title="المسألة غير موجودة"
