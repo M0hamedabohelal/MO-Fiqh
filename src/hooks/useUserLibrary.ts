@@ -5,6 +5,7 @@ import { stampImportedItems, cloudEnabled, stampsStorageKey, stampLocalEdit, byI
 import { requireLogin } from '../utils/guestPrompt';
 import { saveNoteToSubcollection } from '../features/notes';
 import { LocalNoteSaveError, type NoteSaveResult } from '../features/notes/saveResult';
+import { logError } from '../utils/logError';
 import type { HighlightItem } from '../types';
 
 // مكتبة المستخدم — محلية فقط (بدون أي مزامنة سحابية).
@@ -26,6 +27,9 @@ const GUEST_KEYS = {
   notes: 'guest_notes',
   readLessons: 'guest_readLessons',
 } as const;
+
+// وعد كتابة Firestore لا يكتمل بلا اتصال، فلا ننتظره أكثر من هذا بعد نجاح الحفظ المحلي
+const CLOUD_NOTE_WAIT_MS = 2_000;
 
 const accountKey = (uid: string): string => `library_local_v1_${uid}`;
 
@@ -293,8 +297,18 @@ export function useUserLibrary() {
       return { ...current, notes };
     });
     if (!persisted) throw new LocalNoteSaveError();
-    if (cloudEnabled(uid)) return saveNoteToSubcollection(uid, id, sanitizedText);
-    return 'local';
+    if (!cloudEnabled(uid)) return 'local';
+
+    const write = saveNoteToSubcollection(uid, id, sanitizedText);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const queued = new Promise<'queued'>((resolve) => {
+      timer = setTimeout(() => {
+        // رفض متأخر بعد إنهاء الانتظار: النص محفوظ محليًا ومكتبة الحساب تزامنه، فيُسجَّل فقط
+        write.catch((error: unknown) => logError('notes.save.late', error));
+        resolve('queued');
+      }, navigator.onLine ? CLOUD_NOTE_WAIT_MS : 0);
+    });
+    return Promise.race([write, queued]).finally(() => clearTimeout(timer));
   }, [update, nudgeLogin, uid]);
 
   // استعادة من ملف نسخة احتياطية — دمج محلي فقط
