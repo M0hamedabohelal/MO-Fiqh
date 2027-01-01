@@ -105,17 +105,14 @@ VITE_CLOUDINARY_UPLOAD_PRESET=...
 
 ## مفتاح حساب الخدمة والنسخ الاحتياطي السحابي
 
-سكربتات الإدارة (`create-admin`, `upload:pdf`, والنسخ الاحتياطي الشامل `backup`) تكتب إلى Firestore/Storage بصلاحيات المشرف، لأن قواعد الأمان ترفض تعديل المحتوى أو قراءة كافة مكتبات المستخدمين من العميل.
+سكربتات الإدارة (`create-admin` و`upload:pdf`) والنسخ الاحتياطي الشامل `backup` تحتاج مفتاح حساب خدمة، لأن قواعد الأمان ترفض تعديل المحتوى أو قراءة مكتبات المستخدمين من العميل.
 
-1. **محليًا:**
+1. **محليًا (سكربتات الإدارة):**
    - من Firebase Console ←‏ Project Settings ←‏ Service accounts ←‏ Generate new private key
    - احفظ الملف باسم `scripts/service-account.json` (مستثنى من git)، أو ضع مساره في متغير `GOOGLE_APPLICATION_CREDENTIALS`.
-2. **سحابيًا (النسخ الاحتياطي اليومي المجدول عبر GitHub Actions):**
-   - أضف محتوى مفتاح الخدمة كـ Secret في المستودع:
-     `Settings → Secrets and variables → Actions → Secrets → New repository secret`
-     الاسم: `FIREBASE_SERVICE_ACCOUNT`
-     القيمة: نص ملف الـ JSON كاملاً (أو بتشفير base64).
-   - يتم تشغيل النسخ الاحتياطي التلقائي يومياً عبر سير العمل `.github/workflows/backup.yml` وحفظه في Artifacts لمدة 30 يوماً.
+2. **النسخ الاحتياطي المجدول:** يعمل من **مستودع خاص منفصل** ويشفّر كل نسخة قبل رفعها. الإعداد والاسترجاع خطوة بخطوة في [`docs/private-backup/README.md`](docs/private-backup/README.md).
+
+> ⚠️ **لا تضف مفتاح حساب الخدمة إلى أسرار هذا المستودع.** المستودع عام، وCI يفشل إذا ذكر أي workflow هذا المفتاح.
 
 ## الأوامر
 
@@ -127,8 +124,12 @@ VITE_CLOUDINARY_UPLOAD_PRESET=...
 | `npm run typecheck` | فحص TypeScript بدون إصدار |
 | `npm run lint` | فحص ESLint |
 | `npm test` | اختبارات vitest |
-| `npm run backup` | تنزيل نسخة احتياطية شاملة من Firestore إلى `backups/` (تدعم بيانات المستخدمين ومكتباتهم بالكامل) |
-| `npm run restore -- "file" [--confirm]` | استعادة آمنة لبيانات Firestore (المحتوى أو مكتبات المستخدمين) مع حارس تأكيد صريح |
+| `npm run backup` | نسخة شاملة مشفّرة من Firestore إلى `backups/` (تحتاج `BACKUP_RECIPIENTS`: مفتاحا `age` العامان) |
+| `npm run backup:verify -- "dir"` | يرفض ويحذف أي ملف ليس نسخة مشفّرة بصيغة `age` |
+| `npm run backup:drill -- "file.age" --identity="key.txt"` | تجربة استرجاع كاملة إلى محاكٍ محلي مع مقارنة الأعداد والبصمات (تحتاج Java) |
+| `npm run restore -- "file.age" --identity="key.txt" --dry-run` | فحص النسخة وطباعة رمز التأكيد، بلا أي كتابة |
+| `npm run restore -- "file.age" --identity="key.txt" --confirm=CODE` | الاسترجاع الفعلي؛ أضف `--emulator` لمحاكٍ محلي فقط |
+| `npm run check:workflows` | يفشل إذا ذكر أي ملف تحت `.github` مفتاح حساب الخدمة |
 | `npm run content:snapshot` | توليد اللقطة المحلية `data/content/lessons.json` من Firestore (مفصولة خارج src/) |
 | `npm run check:content` | فحص تطابق اللقطة مع السحابة (`-- --strict` يفشل عند الانحراف) |
 | `npm run check:seo` | فحص الصفحات الثابتة: canonical + صورة معاينة + زر يقود للتطبيق (يفشل عند الكسر) |
@@ -161,7 +162,7 @@ scripts/
   generate-seo.mjs            # توليد صفحات SEO قبل البناء (تلقائي)
   snapshot-content.mjs        # لقطة المحتوى المحلية من Firestore
   migrate-to-firestore.mjs    # رفع البيانات المحلية (مرة واحدة)
-  backup-firestore.mjs        # تنزيل نسخة احتياطية مؤرخة (دوري)
+  backup-firestore.mjs        # نسخة احتياطية شاملة مشفّرة
   create-admin.mjs / upload-pdf.mjs / analyze-*.mjs
 ```
 

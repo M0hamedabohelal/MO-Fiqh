@@ -11,7 +11,7 @@ import { join } from 'node:path';
  * @param {number} options.maxAgeDays أقصى عمر للملفات بالأيام للنسخ الزائدة عن 3 (افتراضي: 30)
  */
 export function applyRetentionPolicy(dir, { maxFiles = 10, maxAgeDays = 30 } = {}) {
-    const files = readdirSync(dir).filter((name) => name.endsWith('.json'));
+    const files = readdirSync(dir).filter((name) => name.endsWith('.json') || name.endsWith('.age'));
     if (!files.length) return { pruned: 0, retained: 0 };
 
     const now = Date.now();

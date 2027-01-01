@@ -37,6 +37,21 @@ describe('applyRetentionPolicy', () => {
     expect(readdirSync(testDir).length).toBe(3);
   });
 
+  it('يطبّق السياسة نفسها على النسخ المشفّرة ولا يلمس غيرها', () => {
+    const now = Date.now() / 1000;
+    for (let i = 1; i <= 4; i++) {
+      const p = join(testDir, `firestore-full-backup-${i}.json.gz.age`);
+      writeFileSync(p, 'x');
+      utimesSync(p, now - (10 - i), now - (10 - i));
+    }
+    writeFileSync(join(testDir, 'notes.txt'), 'x');
+
+    const res = applyRetentionPolicy(testDir, { maxFiles: 3, maxAgeDays: 30 });
+    expect(res).toEqual({ pruned: 1, retained: 3 });
+    expect(readdirSync(testDir)).not.toContain('firestore-full-backup-1.json.gz.age');
+    expect(readdirSync(testDir)).toContain('notes.txt');
+  });
+
   it('يحذف النسخ الزائدة عن الحد الأقصى مع الاحتفاظ بالأحدث', () => {
     // إنشاء 6 ملفات firestore مع تواريخ مختلفة
     const now = Date.now();
