@@ -359,6 +359,124 @@ test.describe('المسارات الحرجة', () => {
     }
   });
 
+  test('29) شمس الصفحة الرئيسية ضوء ساكن: بلا كرات ولا ذرات ولا حركة', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.goto('/#/hero');
+    await expect(page.getByRole('button', { name: /تصفّح أبواب الفقه/ })).toBeVisible({ timeout: 20_000 });
+    const sun = await page.evaluate(() => {
+      const system = document.querySelector('[class*="sunlight-system"]');
+      return {
+        layers: Array.from(system?.children ?? []).map((el) => (/(sun-[a-z]+)/.exec(el.className)?.[1]) ?? el.className),
+        animations: document.getAnimations().filter((a) => system?.contains((a.effect as KeyframeEffect).target)).length,
+      };
+    });
+    expect(sun.layers).toEqual(['sun-core', 'sun-corona', 'sun-rays']);
+    expect(sun.animations).toBe(0);
+  });
+
+  test('30) شريط القراءة: الربط المباشر بالتمرير والطريقة الاحتياطية يعطيان القيم نفسها', async ({ page, context }) => {
+    const measure = async (target: Page): Promise<number[]> => {
+      await openLesson(target, 70);
+      const values: number[] = [];
+      for (const fraction of [0, 0.5, 1]) {
+        await target.evaluate((f) => {
+          const sc = document.scrollingElement!;
+          window.scrollTo({ top: (sc.scrollHeight - sc.clientHeight) * f, behavior: 'instant' });
+        }, fraction);
+        await target.waitForTimeout(400);
+        values.push(await target.getByTestId('reading-progress').evaluate((el) => {
+          const box = el.getBoundingClientRect();
+          // الصفحة من اليمين لليسار: الشريط يبدأ من الحافة اليمنى دائمًا
+          if (box.width > 1 && Math.abs(box.right - document.documentElement.clientWidth) > 1) return -1;
+          return box.width / document.documentElement.clientWidth;
+        }));
+      }
+      return values;
+    };
+
+    expect(await page.evaluate(() => 'ScrollTimeline' in window)).toBe(true);
+    const native = await measure(page);
+
+    const legacy = await context.newPage();
+    await legacy.addInitScript(() => { Reflect.deleteProperty(window, 'ScrollTimeline'); });
+    const fallback = await measure(legacy);
+
+    for (const values of [native, fallback]) {
+      expect(values[0]).toBeCloseTo(0, 1);
+      expect(values[1]).toBeCloseTo(0.5, 1);
+      expect(values[2]).toBeCloseTo(1, 1);
+    }
+  });
+
+  test('31) المراجعة: «كشف الحكم» يقلب البطاقة بلا قفزة، والبطاقة التالية تبدأ من أولها', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.addInitScript(() => localStorage.setItem('guest_readLessons', JSON.stringify(['1', '20', '21'])));
+    await page.goto('/#/review');
+    const reveal = page.getByRole('button', { name: /كشف الحكم/ });
+    await expect(reveal).toBeVisible({ timeout: 20_000 });
+    await reveal.scrollIntoViewIfNeeded();
+    const layout = () => page.evaluate(() => {
+      const card = document.querySelector('.parchment-texture') as HTMLElement;
+      return { height: card.offsetHeight, top: card.getBoundingClientRect().top, scroll: window.scrollY, page: document.documentElement.scrollHeight };
+    });
+
+    // وجه المسألة 1 أطول من الشاشة بكثير، وظهرها قصير
+    await page.waitForTimeout(600);
+    const before = await layout();
+    expect(before.height).toBeGreaterThan(1000);
+    await reveal.click();
+    const mastered = page.getByRole('button', { name: /أتقنت/ });
+    await expect(mastered).toBeInViewport();
+    await page.waitForTimeout(500);
+    expect(await layout()).toEqual(before);
+    await expect(page.getByText('التعليق والبيان')).toBeInViewport();
+
+    await mastered.click();
+    await expect(page.getByText('مسألة 2 من 3')).toBeVisible();
+    await expect(page.getByRole('heading', { name: /سنن الفطرة/ })).toBeInViewport();
+  });
+
+  test('32) شريط علامة الوقوف: ينسدل بعد الضغط فقط ولا يزيح النص', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await openLesson(page, 62);
+    const mark = page.getByTitle('حفظ أو إزالة علامة الوقوف لهذا الكتاب');
+    const ribbon = page.getByTestId('stop-ribbon');
+    await expect(ribbon).toHaveCount(0);
+
+    const textPosition = () => page.evaluate(() => ['.reading-lesson-title', '.parchment-texture, .quote-card, blockquote']
+      .map((selector) => document.querySelector(selector)?.getBoundingClientRect().top)
+      .concat(document.documentElement.scrollHeight, document.documentElement.scrollWidth));
+    await page.waitForTimeout(800);
+    const before = await textPosition();
+
+    await mark.click();
+    await expect(ribbon).toBeVisible();
+    expect(await ribbon.evaluate((el) => el.getAnimations().length)).toBe(1);
+    await page.waitForTimeout(500);
+    expect(await ribbon.evaluate((el) => el.getAnimations().length)).toBe(0);
+    expect(await textPosition()).toEqual(before);
+    // داخل الهامش الجانبي: لا يلامس شارات المسألة ولا يخرج من الشاشة
+    const box = (await ribbon.boundingBox())!;
+    const row = (await page.locator('.reading-meta').boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(row.x + row.width);
+    expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+
+    await page.reload();
+    await expect(ribbon).toBeVisible({ timeout: 30_000 });
+    expect(await ribbon.evaluate((el) => el.getAnimations().length)).toBe(0);
+
+    // أضيق شاشة: كان نص الزر يطول بعد الضغط فيلتف السطر وينزل المتن 40px
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.waitForTimeout(400);
+    const narrow = await textPosition();
+    await mark.click();
+    await expect(ribbon).toHaveCount(0);
+    expect(await textPosition()).toEqual(narrow);
+    await mark.click();
+    await page.waitForTimeout(500);
+    expect(await textPosition()).toEqual(narrow);
+  });
+
   // 10. اختبار وضع الأوفلاين (PWA Offline Capability):
   // التحقق من أن التطبيق يعمل من الكاش المحلي بلا اتصال بالشبكة حتى بعد إغلاقه وفتحه من جديد
   test('10) وضع عدم الاتصال (Offline Mode): التطبيق يعمل ويتصفح المحتوى بلا اتصال بالإنترنت', async ({ context, page }) => {

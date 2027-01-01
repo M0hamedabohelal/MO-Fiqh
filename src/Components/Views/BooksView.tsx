@@ -6,6 +6,28 @@ import GuestAccountCard from '../UI/GuestAccountCard';
 import { getStopMarkForBook } from '../../features/stopMarks/model';
 import { triggerHaptic } from '../../utils/haptics';
 
+/**
+ * حافة أوراق الكتاب: ورق يكتسي ذهبًا من أسفل إلى أعلى بقدر ما قُرئ.
+ * زينة ثابتة بلا حركة؛ النسبة نفسها مكتوبة على الغلاف لقارئ الشاشة.
+ */
+const GildedEdge = ({ percent }: { percent: number }) => {
+  // أول مسألة في كتاب كبير تترك أثرًا مرئيًا
+  const gilded = percent > 0 ? Math.max(percent, 4) : 0;
+  return (
+    <span
+      aria-hidden="true"
+      data-gilded={gilded}
+      style={{
+        position: 'absolute',
+        insetBlock: 0,
+        left: 0,
+        width: '7px',
+        background: `repeating-linear-gradient(to right, rgba(0,0,0,0.28) 0 1px, transparent 1px 2px), linear-gradient(to top, #e6c875 ${gilded}%, #8f8a7a ${gilded}%)`,
+      }}
+    />
+  );
+};
+
 // شاشة فهرس الكتب — كل كتاب بغلاف بصري + إحصاءات التقدم
 const BooksView = memo(() => {
   const { booksWithStats, lessons, stopMarks, openBookChapters: onOpenBook, openLessonById, contentReady } = useApp();
@@ -51,6 +73,7 @@ const BooksView = memo(() => {
               onOpenBook(bookName);
             }}
           >            <div className="book-cover-graphic">
+              {issuesCount > 0 && <GildedEdge percent={progressPercent} />}
               {/* Ribbon at top right */}
               <div className="book-ribbon">
                 <FiBook size={14} />

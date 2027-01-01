@@ -1,15 +1,26 @@
 // ReviewMode.tsx — شاشة وضع المراجعة والاختبار السريع (Flashcards)
 // تتيح للمستخدم مراجعة المسائل المقروءة والفوائد بقلب البطاقة وتقييم الاستذكار.
-import { useMemo } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { useLayoutEffect, useMemo, useRef } from 'react';
+import type { CSSProperties } from 'react';
+import { motion } from 'framer-motion';
 import { FiCheck, FiRefreshCw, FiBookOpen, FiArrowRight, FiAward, FiEye } from 'react-icons/fi';
 import { useData, useLibrary } from '../Layout/AppContext';
 import { useReviewMode } from '../../hooks/useReviewMode';
 import EmptyState from '../UI/EmptyState';
+import { useCardFlip } from './Review/useCardFlip';
 
 interface ReviewModeProps {
   onClose?: () => void;
 }
+
+// الوجهان يتقاسمان خلية واحدة، فارتفاع البطاقة هو الأطول منهما ولا يتغير عند القلب.
+// المحتوى الأقصر يبقى لاصقًا داخل الشاشة (sticky) بدل أن يضيع في بطاقة أطول منها.
+const faceStyle = (shown: boolean): CSSProperties => ({
+  gridArea: '1 / 1',
+  display: 'flex',
+  visibility: shown ? 'visible' : 'hidden',
+});
+const faceContentStyle: CSSProperties = { position: 'sticky', top: '16px', bottom: '110px', margin: 'auto', width: '100%' };
 
 const ReviewMode = ({ onClose }: ReviewModeProps) => {
   const { lessons } = useData();
@@ -26,6 +37,18 @@ const ReviewMode = ({ onClose }: ReviewModeProps) => {
     masteredCount,
     reviewAgainCount,
   } = useReviewMode(lessons, readLessons, highlights);
+
+  const cardRef = useRef<HTMLDivElement | null>(null);
+  const revealAnswer = useCardFlip(cardRef, flip);
+
+  // بطاقة جديدة تبدأ من أولها: قد يكون القارئ عند نهاية بطاقة سابقة أطول من الشاشة
+  const shownIndexRef = useRef(currentIndex);
+  useLayoutEffect(() => {
+    if (shownIndexRef.current === currentIndex) return;
+    shownIndexRef.current = currentIndex;
+    const card = cardRef.current;
+    if (card && card.getBoundingClientRect().top < 0) card.scrollIntoView({ block: 'start', behavior: 'instant' });
+  }, [currentIndex]);
 
   const progressPercent = useMemo(() => {
     if (totalCount === 0) return 0;
@@ -149,6 +172,7 @@ const ReviewMode = ({ onClose }: ReviewModeProps) => {
         <div className="d-flex justify-content-center">
           <motion.div
             key={currentItem.id}
+            ref={cardRef}
             initial={{ opacity: 0, y: 15 }}
             animate={{ opacity: 1, y: 0 }}
             className="custom-card p-4 p-md-5 shadow-sm text-center position-relative parchment-texture"
@@ -159,6 +183,8 @@ const ReviewMode = ({ onClose }: ReviewModeProps) => {
               display: 'flex',
               flexDirection: 'column',
               justifyContent: 'space-between',
+              scrollMarginTop: '16px',
+              overflow: 'visible', // overflow: hidden من .parchment-texture يعطّل sticky داخل البطاقة
               borderTop: isFlipped ? '4px solid var(--accent-color)' : '4px solid var(--primary-color)',
             }}
           >
@@ -173,15 +199,9 @@ const ReviewMode = ({ onClose }: ReviewModeProps) => {
             </div>
 
             {/* محتوى الوجه أو الظهر */}
-            <AnimatePresence initial={false}>
-              {!isFlipped ? (
-                <motion.div
-                  key="front"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  className="my-auto py-3"
-                >
+            <div className="d-grid flex-grow-1">
+              <div style={faceStyle(!isFlipped)}>
+                <div className="py-3" style={faceContentStyle}>
                   <p
                     className="mb-4"
                     style={{
@@ -205,19 +225,14 @@ const ReviewMode = ({ onClose }: ReviewModeProps) => {
                       borderRadius: '12px',
                       fontWeight: 'bold',
                     }}
-                    onClick={flip}
+                    onClick={revealAnswer}
                   >
                     <FiEye size={17} /> كشف الحكم والتعليق
                   </button>
-                </motion.div>
-              ) : (
-                <motion.div
-                  key="back"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  className="my-auto py-3"
-                >
+                </div>
+              </div>
+              <div style={faceStyle(isFlipped)}>
+                <div className="py-3" style={faceContentStyle}>
                   <div className="badge badge-custom mb-3 py-1 px-3">📖 التعليق والبيان</div>
                   <div
                     className="text-end p-3 rounded-3 mb-4"
@@ -264,9 +279,9 @@ const ReviewMode = ({ onClose }: ReviewModeProps) => {
                       <FiCheck size={16} /> أتقنت واستذكرت
                     </button>
                   </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
+                </div>
+              </div>
+            </div>
 
             <div className="mt-3 text-muted" style={{ fontSize: '0.78rem' }}>
               {!isFlipped ? 'انقر على الزر لكشف الشرح والتأكد من حفظك' : 'قيّم استذكارك للمتابعة'}
