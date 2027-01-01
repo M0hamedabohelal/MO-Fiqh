@@ -408,6 +408,34 @@ test.describe('المسارات الحرجة', () => {
     }
   });
 
+  test('31) المراجعة: «كشف الحكم» يقلب البطاقة بلا قفزة، والبطاقة التالية تبدأ من أولها', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.addInitScript(() => localStorage.setItem('guest_readLessons', JSON.stringify(['1', '20', '21'])));
+    await page.goto('/#/review');
+    const reveal = page.getByRole('button', { name: /كشف الحكم/ });
+    await expect(reveal).toBeVisible({ timeout: 20_000 });
+    await reveal.scrollIntoViewIfNeeded();
+    const layout = () => page.evaluate(() => {
+      const card = document.querySelector('.parchment-texture') as HTMLElement;
+      return { height: card.offsetHeight, top: card.getBoundingClientRect().top, scroll: window.scrollY, page: document.documentElement.scrollHeight };
+    });
+
+    // وجه المسألة 1 أطول من الشاشة بكثير، وظهرها قصير
+    await page.waitForTimeout(600);
+    const before = await layout();
+    expect(before.height).toBeGreaterThan(1000);
+    await reveal.click();
+    const mastered = page.getByRole('button', { name: /أتقنت/ });
+    await expect(mastered).toBeInViewport();
+    await page.waitForTimeout(500);
+    expect(await layout()).toEqual(before);
+    await expect(page.getByText('التعليق والبيان')).toBeInViewport();
+
+    await mastered.click();
+    await expect(page.getByText('مسألة 2 من 3')).toBeVisible();
+    await expect(page.getByRole('heading', { name: /سنن الفطرة/ })).toBeInViewport();
+  });
+
   // 10. اختبار وضع الأوفلاين (PWA Offline Capability):
   // التحقق من أن التطبيق يعمل من الكاش المحلي بلا اتصال بالشبكة حتى بعد إغلاقه وفتحه من جديد
   test('10) وضع عدم الاتصال (Offline Mode): التطبيق يعمل ويتصفح المحتوى بلا اتصال بالإنترنت', async ({ context, page }) => {
