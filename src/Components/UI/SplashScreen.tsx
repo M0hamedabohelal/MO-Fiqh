@@ -20,6 +20,12 @@ const WISDOM = [
   'في طلبِ العلمِ عبادة',
 ];
 
+function prefersReducedMotion(): boolean {
+  return typeof window !== 'undefined'
+    && typeof window.matchMedia === 'function'
+    && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
 function FloatingParticles() {
   // جسيمات ثابتة المواضع (تُحسب مرة واحدة) تتلألأ وتطفو بهدوء
   const particles = useMemo(
@@ -66,12 +72,15 @@ function FloatingParticles() {
  */
 const SplashScreen = ({ visible, progress, statusText = 'جارٍ التحميل...' }: SplashScreenProps) => {
   const [wisdomIndex, setWisdomIndex] = useState(0);
+  // الشاشة خارج MotionConfig الخاص بالتطبيق، فتحترم التفضيل بنفسها: محتوى كامل بلا أي حركة.
+  // (reducedMotion="user" لا يكفي هنا: يوقف الإزاحة والدوران ويُبقي وميض الشفافية المتكرر)
+  const [still] = useState(prefersReducedMotion);
 
   useEffect(() => {
-    if (!visible) return undefined;
+    if (!visible || still) return undefined;
     const id = setInterval(() => setWisdomIndex((i) => (i + 1) % WISDOM.length), 3400);
     return () => clearInterval(id);
-  }, [visible]);
+  }, [visible, still]);
 
   const pct = Math.round(progress);
 
@@ -81,8 +90,8 @@ const SplashScreen = ({ visible, progress, statusText = 'جارٍ التحميل
         <motion.div
           key="splash"
           initial={{ opacity: 1 }}
-          exit={{ opacity: 0, scale: 1.06 }}
-          transition={{ duration: 0.55, ease: 'easeInOut' }}
+          exit={still ? { opacity: 0 } : { opacity: 0, scale: 1.06 }}
+          transition={{ duration: still ? 0 : 0.55, ease: 'easeInOut' }}
           style={{
             position: 'fixed',
             inset: 0,
@@ -97,12 +106,12 @@ const SplashScreen = ({ visible, progress, statusText = 'جارٍ التحميل
             overflow: 'hidden',
           }}
         >
-          <FloatingParticles />
+          {!still && <FloatingParticles />}
 
           {/* توهّج خلفي ناعم */}
           <motion.div
             aria-hidden
-            animate={{ opacity: [0.35, 0.6, 0.35], scale: [1, 1.14, 1] }}
+            animate={still ? undefined : { opacity: [0.35, 0.6, 0.35], scale: [1, 1.14, 1] }}
             transition={{ duration: 4.5, repeat: Infinity, ease: 'easeInOut' }}
             style={{
               position: 'absolute',
@@ -118,7 +127,7 @@ const SplashScreen = ({ visible, progress, statusText = 'جارٍ التحميل
           <div style={{ position: 'relative', width: '142px', height: '142px', display: 'grid', placeItems: 'center' }}>
             <motion.span
               aria-hidden
-              animate={{ rotate: 360 }}
+              animate={still ? undefined : { rotate: 360 }}
               transition={{ duration: 2.4, repeat: Infinity, ease: 'linear' }}
               style={{
                 position: 'absolute',
@@ -132,7 +141,7 @@ const SplashScreen = ({ visible, progress, statusText = 'جارٍ التحميل
             {/* حلقة خارجية معاكسة خفيفة */}
             <motion.span
               aria-hidden
-              animate={{ rotate: -360 }}
+              animate={still ? undefined : { rotate: -360 }}
               transition={{ duration: 3.6, repeat: Infinity, ease: 'linear' }}
               style={{
                 position: 'absolute',
@@ -151,7 +160,7 @@ const SplashScreen = ({ visible, progress, statusText = 'جارٍ التحميل
               }}
             />
             <motion.div
-              initial={{ scale: 0.6, opacity: 0, y: 16 }}
+              initial={still ? false : { scale: 0.6, opacity: 0, y: 16 }}
               animate={{ scale: 1, opacity: 1, y: 0 }}
               transition={{ duration: 0.6, ease: [0.34, 1.56, 0.64, 1] }}
               style={{ display: 'grid', placeItems: 'center' }}
@@ -163,7 +172,7 @@ const SplashScreen = ({ visible, progress, statusText = 'جارٍ التحميل
                 height={104}
                 decoding="async"
                 fetchPriority="high"
-                animate={{ scale: [1, 1.045, 1] }}
+                animate={still ? undefined : { scale: [1, 1.045, 1] }}
                 transition={{ duration: 2.4, repeat: Infinity, ease: 'easeInOut' }}
                 style={{
                   width: '104px',
@@ -178,7 +187,7 @@ const SplashScreen = ({ visible, progress, statusText = 'جارٍ التحميل
 
           {/* الاسم */}
           <motion.div
-            initial={{ opacity: 0, y: 14 }}
+            initial={still ? false : { opacity: 0, y: 14 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.2, duration: 0.5 }}
             style={{ textAlign: 'center' }}
@@ -218,7 +227,7 @@ const SplashScreen = ({ visible, progress, statusText = 'جارٍ التحميل
                   borderRadius: '999px',
                   background: 'linear-gradient(90deg, #2a9d8f 0%, #5cc0b5 60%, #d8a06a 120%)',
                   boxShadow: '0 0 12px rgba(92,192,181,0.5)',
-                  transition: 'width 0.45s cubic-bezier(0.22, 1, 0.36, 1)',
+                  transition: still ? 'none' : 'width 0.45s cubic-bezier(0.22, 1, 0.36, 1)',
                 }}
               />
             </div>
@@ -240,7 +249,7 @@ const SplashScreen = ({ visible, progress, statusText = 'جارٍ التحميل
             <AnimatePresence mode="wait">
               <motion.p
                 key={wisdomIndex}
-                initial={{ opacity: 0, y: 8 }}
+                initial={still ? false : { opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -8 }}
                 transition={{ duration: 0.5 }}

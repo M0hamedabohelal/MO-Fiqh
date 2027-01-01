@@ -313,6 +313,37 @@ test.describe('المسارات الحرجة', () => {
     expect(errors, errors.join('\n')).toEqual([]);
   });
 
+  test('26) ميلان بطاقة الكتاب لا يعمل باللمس، وقاعدته تحترم تقليل الحركة', async ({ page }) => {
+    await openBooks(page);
+    // Pixel 7: بلا hover حقيقي، لكن النقر يُبقي :hover عالقًا — هناك كان الميلان يظهر
+    expect(await page.evaluate(() => matchMedia('(hover: hover)').matches)).toBe(false);
+    const card = page.locator('.book-item-btn').first();
+    await card.hover();
+    await page.waitForTimeout(600); // أطول من زمن الانتقال (0.35 ثانية)
+    expect(await card.evaluate((el) => getComputedStyle(el).transform)).toBe('none');
+
+    // كل قاعدة ميلان في الحزمة المبنية مشروطة بالمؤشر الدقيق وبغياب تفضيل تقليل الحركة
+    const conditions = await page.evaluate(() => {
+      const found: string[] = [];
+      const walk = (rules: CSSRuleList, media: string): void => {
+        for (const rule of Array.from(rules)) {
+          if (rule instanceof CSSMediaRule) walk(rule.cssRules, `${media} ${rule.conditionText}`);
+          else if (rule instanceof CSSStyleRule && rule.selectorText.includes('.book-item-btn') && /rotate/.test(rule.style.transform)) found.push(media);
+        }
+      };
+      for (const sheet of Array.from(document.styleSheets)) {
+        if (!sheet.href || sheet.href.startsWith(location.origin)) walk(sheet.cssRules, '');
+      }
+      return found;
+    });
+    expect(conditions.length).toBeGreaterThan(0);
+    for (const condition of conditions) {
+      expect(condition).toMatch(/hover: ?hover/);
+      expect(condition).toMatch(/pointer: ?fine/);
+      expect(condition).toMatch(/prefers-reduced-motion: ?no-preference/);
+    }
+  });
+
   // 10. اختبار وضع الأوفلاين (PWA Offline Capability):
   // التحقق من أن التطبيق يعمل من الكاش المحلي بلا اتصال بالشبكة حتى بعد إغلاقه وفتحه من جديد
   test('10) وضع عدم الاتصال (Offline Mode): التطبيق يعمل ويتصفح المحتوى بلا اتصال بالإنترنت', async ({ context, page }) => {
