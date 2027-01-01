@@ -359,6 +359,21 @@ test.describe('المسارات الحرجة', () => {
     }
   });
 
+  test('29) شمس الصفحة الرئيسية ضوء ساكن: بلا كرات ولا ذرات ولا حركة', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.goto('/#/hero');
+    await expect(page.getByRole('button', { name: /تصفّح أبواب الفقه/ })).toBeVisible({ timeout: 20_000 });
+    const sun = await page.evaluate(() => {
+      const system = document.querySelector('[class*="sunlight-system"]');
+      return {
+        layers: Array.from(system?.children ?? []).map((el) => (/(sun-[a-z]+)/.exec(el.className)?.[1]) ?? el.className),
+        animations: document.getAnimations().filter((a) => system?.contains((a.effect as KeyframeEffect).target)).length,
+      };
+    });
+    expect(sun.layers).toEqual(['sun-core', 'sun-corona', 'sun-rays']);
+    expect(sun.animations).toBe(0);
+  });
+
   // 10. اختبار وضع الأوفلاين (PWA Offline Capability):
   // التحقق من أن التطبيق يعمل من الكاش المحلي بلا اتصال بالشبكة حتى بعد إغلاقه وفتحه من جديد
   test('10) وضع عدم الاتصال (Offline Mode): التطبيق يعمل ويتصفح المحتوى بلا اتصال بالإنترنت', async ({ context, page }) => {
