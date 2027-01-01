@@ -91,10 +91,10 @@ export const FeedbackAlert = ({ feedback }: { feedback: FeedbackMessage | null }
 
   return (
     <div role="status" className={`${styles.feedbackAlert} ${alertClass}`}>
-      {feedback.type === 'success' && <FiCheckCircle size={18} />}
-      {feedback.type === 'warning' && <FiAlertTriangle size={18} />}
-      {feedback.type === 'error' && <FiAlertTriangle size={18} />}
-      {feedback.type === 'info' && <FiInfo size={18} />}
+      {feedback.type === 'success' && <FiCheckCircle size={18} className="flex-shrink-0" />}
+      {feedback.type === 'warning' && <FiAlertTriangle size={18} className="flex-shrink-0" />}
+      {feedback.type === 'error' && <FiAlertTriangle size={18} className="flex-shrink-0" />}
+      {feedback.type === 'info' && <FiInfo size={18} className="flex-shrink-0" />}
       <span>{feedback.text}</span>
     </div>
   );

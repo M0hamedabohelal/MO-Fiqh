@@ -491,6 +491,26 @@ describe(`مزامنة جهازين (${EMULATOR ? 'محاكي Firestore' : 'خا
     expect(await readCloud(uid)).toBeUndefined();
     expect(a.library().notes['1']).toBe('تعديل أثناء الانقطاع');
   }, 60_000);
+
+  // الخادم الوهمي بلا قواعد، والعلامة قاعدة: يعمل على المحاكي وحده
+  it.runIf(EMULATOR)('14) حساب حُذف من جهاز آخر: لا التعديل بلا اتصال ولا الاستئناف الصريح يعيدان بياناته', async () => {
+    const uid = freshUid();
+    const a = await syncedDevice(uid);
+    await a.goOffline();
+    await a.note('1', 'تعديل أثناء الانقطاع');
+    await testEnv!.withSecurityRulesDisabled(async (context) => {
+      await context.firestore().doc(`accountDeletions/${uid}`).set({ expireAt: new Date(Date.now() + 2 * 86_400_000) });
+    });
+    await clearCloud(uid);
+    await a.goOnline();
+    await waitFor(() => expect(a.isPaused()).toBe(true), SETTLE);
+    a.resumeSync();
+    await pause(2_500);
+    // القاعدة ترفض الرفع، فتعود المزامنة متوقفة أو متعطلة، ولا تدّعي الحفظ أبدًا
+    expect(['paused', 'error']).toContain(a.status());
+    expect(await readCloud(uid)).toBeUndefined();
+    expect(a.library().notes['1']).toBe('تعديل أثناء الانقطاع');
+  }, 60_000);
 });
 
 const prayerBook: Lesson = { id: 60, bookName: 'كتاب الصلاة', chapterName: 'الباب الثاني', title: 'صفة الأذان', mainText: 'نص' };
