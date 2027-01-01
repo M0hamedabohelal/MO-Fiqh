@@ -191,7 +191,13 @@ export function useHashRoute(lessons: Lesson[]) {
     // 2) تحديث البيانات أثناء القراءة: أعد الحلّ بالمعرّف لا بالفهرس (قد يزيح الترتيب)
     if (currentViewRef.current !== "reading") return;
     const wantedId = readingLessonIdRef.current;
-    if (wantedId == null) return;
+    if (wantedId == null) {
+      // رابط مسألة فُتح من داخل التطبيق قبل وصول بياناتها: الرابط باقٍ كما هو فنحلّه الآن.
+      // إن لم توجد المسألة تبقى شاشة «غير موجودة» بدل الانتقال الصامت إلى الفهرس.
+      const route = parseRoute(window.location.hash, lessons);
+      if (route.view === "reading" && route.index !== -1) setCurrentIndex(route.index);
+      return;
+    }
     const idx = lessons.findIndex((l) => String(l.id) === wantedId);
     if (idx !== -1) {
       if (idx !== currentIndexRef.current) setCurrentIndex(idx);
@@ -227,6 +233,8 @@ export function useHashRoute(lessons: Lesson[]) {
 
   // الروابط المباشرة: تطبيق تغير الرابط (زر الرجوع أو لصق رابط كتاب/باب/مسألة)
   const applyHashNavigation = useCallback(() => {
+    // التنقل الجديد يلغي معرّف الرابط الأول إن كان ما زال ينتظر البيانات
+    pendingLessonIdRef.current = null;
     if (window.__forceHeroOnPopstate) {
       window.__forceHeroOnPopstate = false;
       window.history.replaceState({ idx: 0 }, "", "#/hero");

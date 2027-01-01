@@ -391,6 +391,29 @@ test.describe('مسارات البداية الباردة', () => {
     }
   });
 
+  test('24) رابط مسألة يُفتح من الصفحة الرئيسية بلا كاش لا يعرض «غير موجودة» (27-I3)', async ({ browser }) => {
+    const context = await browser.newContext({ ...devices['Pixel 7'], locale: 'ar-EG' });
+    const page = await context.newPage();
+    try {
+      await page.goto('/#/hero');
+      await expect(page.getByRole('button', { name: /تصفّح أبواب الفقه/ })).toBeVisible({ timeout: 20_000 });
+      expect(await page.evaluate((key) => localStorage.getItem(key), LESSONS_CACHE_KEY)).toBeNull();
+
+      await page.evaluate(() => { window.location.hash = '#/lesson/1'; });
+      const note = page.getByRole('textbox', { name: 'ملاحظاتك حول هذه المسألة' });
+      const cloudDown = page.getByText('تعذّر تحميل المسائل');
+      const missing = page.getByText('المسألة غير موجودة');
+      await expect(note.or(cloudDown).or(missing).first()).toBeVisible({ timeout: 45_000 });
+      // المسار يحتاج محتوى حقيقيًا من السحابة؛ تعذّرها (حصة/شبكة) ليس ما يقيسه هذا الاختبار
+      test.skip(await cloudDown.isVisible(), 'السحابة غير متاحة في هذه البيئة');
+      await expect(missing).toHaveCount(0);
+      await expect(note).toBeVisible();
+      await expect(page).toHaveURL(/#\/lesson\/1$/);
+    } finally {
+      await context.close();
+    }
+  });
+
   test('23) بداية باردة مع رفض صلاحية المحتوى: لا شاشة بيضاء ولا بيانات مزروعة', async ({ browser }) => {
     const context = await browser.newContext({ ...devices['Pixel 7'], locale: 'ar-EG' });
     const page = await context.newPage();
