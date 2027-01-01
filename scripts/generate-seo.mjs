@@ -639,9 +639,9 @@ ${groupsHtml}
 }
 
 // ← توليد الصفحات القانونية الثابتة
-function legalPage(slug, title, bodyHtml) {
+function legalPage(slug, title, bodyHtml, description) {
   const url = `${BASE}/${slug}/`;
-  const desc = snippet(bodyHtml.replace(/<[^>]+>/g, ' '), 155);
+  const desc = description ?? snippet(bodyHtml.replace(/<[^>]+>/g, ' '), 155);
   const webpageLd = {
     '@type': 'WebPage',
     name: title,
@@ -758,7 +758,57 @@ ${bodyHtml}
   );
 }
 
+const DELETE_REQUEST_MAILTO = `mailto:support@fqh.me?subject=${encodeURIComponent('طلب حذف حساب — يَسِّر')}&amp;body=${encodeURIComponent('أطلب حذف حسابي في منصة يَسِّر وكل بياناته السحابية.\nأرسلت هذه الرسالة من البريد المسجل في الحساب.')}`;
+
 const LEGAL_PAGES = [
+  {
+    // يتطلبها Google Play: طلب حذف الحساب دون فتح التطبيق. والتطبيق ينقل إليها بعد نجاح الحذف
+    // (#done) لأن الصفحة ثابتة بلا سكربت، فتظهر رسالة النجاح بـ:target وحدها.
+    slug: 'delete-account',
+    title: 'حذف الحساب والبيانات',
+    description: 'كيف تحذف حسابك وبياناتك في منصة «يَسِّر»: من داخل التطبيق، أو بطلب عبر البريد دون فتح التطبيق، وما يُحذف وما يبقى مؤقتًا.',
+    body: `
+    <style>.done{display:none}.done:target{display:block}</style>
+    <div class="exp done" id="done" role="status">
+      <h3>تم حذف حسابك</h3>
+      <p>حُذف حسابك وكل بياناته السحابية، ومُسحت بياناته من هذا الجهاز. يمكنك متابعة القراءة دون حساب.</p>
+    </div>
+    <div class="exp done" id="done-device" role="status">
+      <h3>تم حذف حسابك، وبقيت خطوة على هذا الجهاز</h3>
+      <p>حُذف حسابك وكل بياناته السحابية، لكن تعذّر مسح النسخة المؤقتة على هذا الجهاز. أغلق بقية تبويبات «يَسِّر»، ثم امسح بيانات الموقع fqh.me من إعدادات المتصفح.</p>
+    </div>
+
+    <p>تشرح هذه الصفحة كيف تحذف حسابك في تطبيق وموقع «يَسِّر» (Yassir — fqh.me) مع كل البيانات المرتبطة به.</p>
+
+    <h2>من داخل التطبيق (فوري)</h2>
+    <p>سجّل الدخول ثم افتح <strong>«<a href="/#/settings">الإعدادات</a> ← حسابي والخصوصية ← حذف الحساب»</strong>، وأكّد هويتك بكلمة المرور أو بحساب Google الذي أنشأت به الحساب.</p>
+
+    <h2>دون فتح التطبيق</h2>
+    <ul>
+      <li>أرسل رسالة <strong>من البريد المسجل في حسابك</strong> إلى <a href="${DELETE_REQUEST_MAILTO}">support@fqh.me</a> بعنوان «طلب حذف حساب».</li>
+      <li>إن لم تستطع الإرسال من البريد نفسه فتواصل معنا عبر <a href="https://wa.me/201093122064" rel="noopener noreferrer">واتساب</a>، وسنتحقق من أن الحساب لك قبل الحذف.</li>
+      <li>ننفذ الطلب خلال 30 يومًا كحد أقصى ونرد عليك بعد اكتماله. <strong>لن نطلب منك كلمة المرور أبدًا.</strong></li>
+    </ul>
+
+    <h2>ما الذي يُحذف؟</h2>
+    <ul>
+      <li>حساب الدخول: البريد الإلكتروني والاسم ومعرّف الحساب.</li>
+      <li>كل بياناتك السحابية: المفضلة والملاحظات والفوائد والمسائل المقروءة وعلامات الوقف والمظهر وقراءات الإعلانات، وأي بيانات حفظتها إصدارات سابقة.</li>
+      <li>عند الحذف من داخل التطبيق: بيانات الحساب المحفوظة على الجهاز نفسه أيضًا.</li>
+    </ul>
+
+    <h2>ما الذي يبقى، وإلى متى؟</h2>
+    <ul>
+      <li><strong>علامة حذف:</strong> معرّف عشوائي وتاريخ انتهاء فقط، بلا بريد ولا اسم. تمنع أجهزتك الأخرى من إعادة رفع ما حُذف، ثم تزول تلقائيًا خلال أيام.</li>
+      <li><strong>نسخ احتياطية مشفّرة:</strong> قد تبقى فيها البيانات المحذوفة مدة تصل إلى نحو 90 يومًا.</li>
+      <li><strong>سجل الأخطاء التقنية:</strong> تُحذف سجلاته تلقائيًا بعد 30 يومًا من تسجيلها.</li>
+      <li><strong>أجهزتك الأخرى:</strong> النسخ المحلية عليها تبقى حتى تمسح بيانات الموقع من متصفحاتها.</li>
+    </ul>
+
+    <h2>حذف البيانات دون حذف الحساب</h2>
+    <p>يمكنك مسح بياناتك السحابية مع إبقاء حسابك من <strong>«الإعدادات ← حسابي والخصوصية ← مسح بياناتي السحابية»</strong>. والتفاصيل الكاملة في <a href="/privacy/">سياسة الخصوصية</a>.</p>
+    `,
+  },
   {
     slug: 'privacy',
     title: 'سياسة الخصوصية وحماية البيانات',
@@ -778,6 +828,7 @@ const LEGAL_PAGES = [
 
     <h2>حق النسيان ومسح البيانات</h2>
     <p>أنت تملك بياناتك بالكامل؛ وتتيح لك منصة «يَسِّر» في أي وقت مسح بياناتك السحابية نهائياً من خوادمنا بنقرة واحدة من شاشة <strong>«الإعدادات ← حسابي والخصوصية ← مسح بياناتي السحابية»</strong>، كما يمكنك حذف البيانات المحلية بمسح ذاكرة التخزين المؤقت للمتصفح.</p>
+    <p>ولحذف الحساب نفسه مع كل بياناته، من داخل التطبيق أو دون فتحه، راجع <a href="/delete-account/">صفحة حذف الحساب والبيانات</a>.</p>
     <p>ونحتفظ بنسخ احتياطية مشفّرة من قاعدة البيانات لاستعادة الخدمة عند الطوارئ فقط؛ لذلك قد تبقى البيانات التي حذفتها داخل هذه النسخ المشفّرة مدة تصل إلى نحو 90 يومًا قبل أن تُحذف نهائيًا منها أيضًا.</p>
 
     <h2>ملفات تعريف الارتباط (Cookies)</h2>
@@ -1082,7 +1133,7 @@ console.log('🏛️  SEO: صفحة عن المنصة والمنهجية (/about
 for (const lp of LEGAL_PAGES) {
   const dir = join(PUBLIC, lp.slug);
   mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, 'index.html'), legalPage(lp.slug, lp.title, lp.body), 'utf8');
+  writeFileSync(join(dir, 'index.html'), legalPage(lp.slug, lp.title, lp.body, lp.description), 'utf8');
   console.log(`⚖️  SEO: صفحة قانونية (/${lp.slug}/)`);
 }
 
@@ -1120,6 +1171,7 @@ const urls = [
   urlEntry(`${BASE}/`, globalLastmod),
   urlEntry(`${BASE}/about/`, globalLastmod),
   urlEntry(`${BASE}/privacy/`, globalLastmod),
+  urlEntry(`${BASE}/delete-account/`, globalLastmod),
   urlEntry(`${BASE}/terms/`, globalLastmod),
   urlEntry(`${BASE}/disclaimer/`, globalLastmod),
   urlEntry(`${BASE}/copyright/`, globalLastmod),

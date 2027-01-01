@@ -56,6 +56,7 @@ walk('public/lessons');
 walk('public/books');
 walk('public/about');
 walk('public/privacy');
+walk('public/delete-account');
 walk('public/terms');
 walk('public/disclaimer');
 walk('public/copyright');
@@ -84,6 +85,12 @@ for (const req of requiredPages) {
     problems.push(`sitemap.xml يفتقد رابط https://fqh.me/${req}/`);
   }
 }
+
+// صفحة حذف الحساب: شرط Google Play، ويجب الوصول إليها من سياسة الخصوصية لا من رابط مباشر فقط.
+const deletionPage = 'public/delete-account/index.html';
+if (!fs.existsSync(deletionPage)) problems.push(`الصفحة الإلزامية غير موجودة: ${deletionPage}`);
+if (!sitemapContent.includes('https://fqh.me/delete-account/')) problems.push('sitemap.xml يفتقد صفحة حذف الحساب');
+if (!fs.readFileSync('public/privacy/index.html', 'utf8').includes('href="/delete-account/"')) problems.push('سياسة الخصوصية لا تشير إلى صفحة حذف الحساب');
 
 // فحص index.html الرئيسي للتأكد من وجود Schema WebSite و Organization والاسم الرسمي
 const rootHtml = fs.readFileSync('index.html', 'utf8');
