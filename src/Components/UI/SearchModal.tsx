@@ -1,8 +1,9 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import type { ReactNode, KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { FiSearch, FiX, FiFileText, FiFilter, FiList, FiClock, FiTrash2 } from 'react-icons/fi';
-import Fuse from 'fuse.js';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
+import { hasFinePointer } from '../../utils/inputDevice';
+import { createLessonSearch, normalizeArabic } from '../../utils/lessonSearch';
 import { safeGet, safeSet, safeParse } from '../../utils/safeStorage';
 import type { Lesson } from '../../types';
 
@@ -32,37 +33,11 @@ function clearRecent(): string[] {
   return [];
 }
 
-interface SearchDoc extends Lesson {
-  nTitle: string;
-  nBook: string;
-  nChapter: string;
-  nText: string;
-  nExpl: string;
-  nId: string;
-  nPage: string;
-  nVideo: string;
-}
-
 interface SearchModalProps {
   isOpen: boolean;
   onClose: () => void;
   data: Lesson[];
   onSelect: (lesson: Lesson, query: string) => void;
-}
-
-// تطبيع الحروف العربية لتحسين المطابقة: توحيد الألفات والهاء/التاء والياء
-// وإزالة التشكيل والتطويل والترقيم حتى يتسامح البحث مع الاختلافات الإملائية
-function normalizeArabic(s: string | undefined): string {
-  return String(s || '')
-    .replace(/ﷲ/g, ' الله ') // رابطة "اللّٰه" → حروف
-    .replace(/[\u064B-\u0652\u0670\u0640]/g, '') // تشكيل + تطويل
-    .replace(/[أإآٱ]/g, 'ا')
-    .replace(/ة/g, 'ه')
-    .replace(/ى/g, 'ي')
-    .replace(/[،؛؟!.,()\-:]/g, ' ') // ترقيم → مسافة
-    .replace(/\s+/g, ' ')
-    .trim()
-    .toLowerCase();
 }
 
 // بناء تعبير يطابق الحروف مع احتمال وجود تشكيل بينها ومعاملة أصل إملائي متسامح
@@ -127,71 +102,13 @@ const SearchModal = ({ isOpen, onClose, data, onSelect }: SearchModalProps) => {
   // سجل البحث المحلي (خصوصية: على الجهاز فقط)
   const [recent, setRecent] = useState<string[]>(() => readRecent());
 
-  // نسخة للبحث تحمل حقولاً مُطبعَة عربيًا (تُستخدم للمطابقة فقط، والعرض من الحقول الأصلية)
-  const searchDocs: SearchDoc[] = useMemo(
-    () =>
-      data.map((item) => ({
-        ...item,
-        nTitle: normalizeArabic(item.title),
-        nBook: normalizeArabic(item.bookName),
-        nChapter: normalizeArabic(item.chapterName),
-        nText: normalizeArabic(item.mainText),
-        nExpl: normalizeArabic(item.sheikhExplanation),
-        nId: normalizeArabic(String(item.id)),
-        nPage: normalizeArabic(item.pageNumber),
-        nVideo: normalizeArabic(item.videoNumber),
-      })),
-    [data]
-  );
-
-  // إعدادات خوارزمية البحث الذكي (Fuse.js) — بحقول مطبّعة + تسامح تلقائي
-  const fuseOptions = useMemo(
-    () => ({
-      keys: [
-        { name: 'nTitle', weight: 0.46 }, // العنوان المطبَّع هو الأقوى
-        { name: 'title', weight: 0.22 }, // مع الحفاظ على النص الأصلي
-        { name: 'nText', weight: 0.12 }, // متن الكتاب مطبَّع
-        { name: 'nExpl', weight: 0.06 },
-        { name: 'nId', weight: 0.06 },
-        { name: 'nPage', weight: 0.04 },
-        { name: 'nVideo', weight: 0.02 },
-        { name: 'nBook', weight: 0.01 },
-        { name: 'nChapter', weight: 0.01 },
-      ],
-      ignoreLocation: true, // المطابقة في أي موضع وليس بالبداية فقط
-      ignoreFieldNorm: true,
-      minMatchCharLength: 2, // تجاهل النتائج العشوائية بحرف واحد
-    }),
-    []
-  );
-
-  const fuse = useMemo(
-    () => new Fuse(searchDocs, { ...fuseOptions, threshold: 0.35 }),
-    [searchDocs, fuseOptions]
-  );
-
-  // فهرس متسامح للأخطاء الإملائية الشديدة يُستدعى كبديل عند غياب نتائج البحث الدقيق
-  const fuzzyFuse = useMemo(
-    () => new Fuse(searchDocs, { ...fuseOptions, threshold: 0.58 }),
-    [searchDocs, fuseOptions]
-  );
+  const searchLessons = useMemo(() => createLessonSearch(data), [data]);
 
   // نتائج البحث + علم "نتائج تقريبية" عند تحمّل الأخطاء الإملائية
-  const { results: searchResults, isFuzzy } = useMemo(() => {
-    if (debouncedQuery.trim() === '') return { results: [], isFuzzy: false };
-    const q = normalizeArabic(debouncedQuery);
-    let found = fuse.search(q);
-    let fuzzy = false;
-    // إدخال رقم الصفحة أو المسألة مع وصف عربي مثل "ص 62" يبحث أيضًا بالرقم نفسه.
-    const numericTerm = q.match(/\d+/)?.[0];
-    if (found.length === 0 && numericTerm) found = fuse.search(numericTerm);
-    // ارتقاء التسامح عبر الفهرس المتسامح عند عدم وجود نتائج حتى يستوعب الأخطاء الإملائية في العربية
-    if (found.length === 0) {
-      found = fuzzyFuse.search(q);
-      fuzzy = found.length > 0;
-    }
-    return { results: found.slice(0, 100).map((r) => r.item), isFuzzy: fuzzy };
-  }, [debouncedQuery, fuse, fuzzyFuse]);
+  const { results: searchResults, isFuzzy } = useMemo(
+    () => searchLessons(debouncedQuery),
+    [debouncedQuery, searchLessons]
+  );
 
   // تصفير الفلاتر عند تغيير كلمة البحث
   useEffect(() => {
@@ -511,9 +428,11 @@ const SearchModal = ({ isOpen, onClose, data, onSelect }: SearchModalProps) => {
             <div className="text-center text-muted p-4">لا توجد نتائج ضمن هذا الفلتر — جرّب كتابًا آخر.</div>
           )}
         </div>
-        <div className="text-muted small mt-3 border-top pt-2">
-          Enter لاختيار النتيجة - الأسهم للتنقل - Esc للإغلاق
-        </div>
+        {hasFinePointer() && (
+          <div className="text-muted small mt-3 border-top pt-2">
+            Enter لاختيار النتيجة - الأسهم للتنقل - Esc للإغلاق
+          </div>
+        )}
 
       </div>
     </div>

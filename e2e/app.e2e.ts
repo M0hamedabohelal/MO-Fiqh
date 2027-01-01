@@ -140,6 +140,21 @@ async function openLesson(page: Page, id: number): Promise<void> {
   await expect(page.getByRole('textbox', { name: 'ملاحظاتك حول هذه المسألة' })).toBeVisible({ timeout: 30_000 });
 }
 
+/** ينتظر تفعيل Service Worker وتحكمه بالصفحة: بعدها فقط يُعدّ الموقع «زُير مرة» وجاهزًا بلا اتصال */
+async function waitForServiceWorker(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready;
+    if (!navigator.serviceWorker.controller) {
+      await new Promise<void>((resolve) => {
+        navigator.serviceWorker.addEventListener('controllerchange', () => resolve(), { once: true });
+        if (navigator.serviceWorker.controller) resolve();
+        // مهلة أمان
+        setTimeout(resolve, 5000);
+      });
+    }
+  });
+}
+
 test.describe('المسارات الحرجة', () => {
   test('1) فهرس الكتب يعرض المحتوى الحقيقي', async ({ page }) => {
     const errors = collectErrors(page);
@@ -298,23 +313,58 @@ test.describe('المسارات الحرجة', () => {
     await expect(page.locator('meta[property="og:url"]')).toHaveAttribute('content', /\/lessons\/5\/$/);
   });
 
+  test('25) مدخل المبتدئ: «ابدأ من هنا» بلا تسجيل دخول يفتح المسألة الأولى، والكتب القادمة منفصلة', async ({ page }) => {
+    const errors = collectErrors(page);
+    await page.goto('/#/hero');
+    await page.getByRole('button', { name: /ابدأ من هنا/ }).click();
+    await expect(page).toHaveURL(/#\/lesson\/1$/);
+    await expect(page.getByRole('textbox', { name: 'ملاحظاتك حول هذه المسألة' })).toBeVisible({ timeout: 30_000 });
+
+    await openBooks(page);
+    await expect(page.getByRole('button', { name: /ابدأ من هنا/ })).toBeVisible();
+    const upcoming = page.getByRole('region', { name: /كتب قادمة/ });
+    await expect(upcoming.getByText('كتاب الزكاة')).toBeVisible();
+    await expect(upcoming.getByText(TRI)).toHaveCount(0);
+    expect(errors, errors.join('\n')).toEqual([]);
+  });
+
+  test('26) ميلان بطاقة الكتاب لا يعمل باللمس، وقاعدته تحترم تقليل الحركة', async ({ page }) => {
+    await openBooks(page);
+    // Pixel 7: بلا hover حقيقي، لكن النقر يُبقي :hover عالقًا — هناك كان الميلان يظهر
+    expect(await page.evaluate(() => matchMedia('(hover: hover)').matches)).toBe(false);
+    const card = page.locator('.book-item-btn').first();
+    await card.hover();
+    await page.waitForTimeout(600); // أطول من زمن الانتقال (0.35 ثانية)
+    expect(await card.evaluate((el) => getComputedStyle(el).transform)).toBe('none');
+
+    // كل قاعدة ميلان في الحزمة المبنية مشروطة بالمؤشر الدقيق وبغياب تفضيل تقليل الحركة
+    const conditions = await page.evaluate(() => {
+      const found: string[] = [];
+      const walk = (rules: CSSRuleList, media: string): void => {
+        for (const rule of Array.from(rules)) {
+          if (rule instanceof CSSMediaRule) walk(rule.cssRules, `${media} ${rule.conditionText}`);
+          else if (rule instanceof CSSStyleRule && rule.selectorText.includes('.book-item-btn') && /rotate/.test(rule.style.transform)) found.push(media);
+        }
+      };
+      for (const sheet of Array.from(document.styleSheets)) {
+        if (!sheet.href || sheet.href.startsWith(location.origin)) walk(sheet.cssRules, '');
+      }
+      return found;
+    });
+    expect(conditions.length).toBeGreaterThan(0);
+    for (const condition of conditions) {
+      expect(condition).toMatch(/hover: ?hover/);
+      expect(condition).toMatch(/pointer: ?fine/);
+      expect(condition).toMatch(/prefers-reduced-motion: ?no-preference/);
+    }
+  });
+
   // 10. اختبار وضع الأوفلاين (PWA Offline Capability):
   // التحقق من أن التطبيق يعمل من الكاش المحلي بلا اتصال بالشبكة حتى بعد إغلاقه وفتحه من جديد
   test('10) وضع عدم الاتصال (Offline Mode): التطبيق يعمل ويتصفح المحتوى بلا اتصال بالإنترنت', async ({ context, page }) => {
     await openBooks(page);
 
-    // انتظار تفعيل Service Worker والتحكم بالصفحة بالكامل
-    await page.evaluate(async () => {
-      await navigator.serviceWorker.ready;
-      if (!navigator.serviceWorker.controller) {
-        await new Promise<void>((resolve) => {
-          navigator.serviceWorker.addEventListener('controllerchange', () => resolve(), { once: true });
-          if (navigator.serviceWorker.controller) resolve();
-          // مهلة أمان
-          setTimeout(resolve, 5000);
-        });
-      }
-    });
+    await waitForServiceWorker(page);
 
     // قطع الشبكة بالكامل
     await context.setOffline(true);
@@ -337,6 +387,44 @@ test.describe('المسارات الحرجة', () => {
     } finally {
       await context.setOffline(false);
     }
+  });
+
+  // الرابط الذي ينسخه زر المشاركة هو المسار النظيف (/lessons/5/)، لا رابط الهاش
+  test('27) رابط مشاركة يُفتح بلا اتصال بعد زيارة سابقة للموقع: المسألة والكتاب يعملان (27-T3)', async ({ context, page }) => {
+    await openBooks(page);
+    await waitForServiceWorker(page);
+    await page.close();
+    await context.setOffline(true);
+    const shared = await context.newPage();
+    try {
+      await shared.goto('/lessons/5/?utm_source=whatsapp', { waitUntil: 'domcontentloaded' });
+      await expect(shared.getByRole('heading', { level: 1, name: /المسألة الخامسة/ })).toBeVisible({ timeout: 30_000 });
+      await expect(shared.getByRole('textbox', { name: 'ملاحظاتك حول هذه المسألة' })).toBeVisible();
+
+      await shared.goto(`/books/${encodeURIComponent(TRI)}/`, { waitUntil: 'domcontentloaded' });
+      await expect(shared.getByRole('button', { name: /الباب الأول/ }).first()).toBeVisible({ timeout: 30_000 });
+    } finally {
+      await context.setOffline(false);
+    }
+
+    // مع الاتصال لا يتغير شيء: الرابط نفسه يعرض الصفحة الثابتة من الشبكة
+    await shared.goto('/lessons/5/', { waitUntil: 'domcontentloaded' });
+    await expect(shared.locator('a.cta')).toHaveAttribute('href', /\/#\/lesson\/5$/);
+  });
+
+  test('28) من فتح رابط مشاركة بلا اتصال يبقى في التطبيق بعد عودة الاتصال وإعادة التحميل', async ({ context, page }) => {
+    await openBooks(page);
+    await waitForServiceWorker(page);
+    await context.setOffline(true);
+    try {
+      await page.goto('/lessons/5/', { waitUntil: 'domcontentloaded' });
+      await expect(page.getByRole('textbox', { name: 'ملاحظاتك حول هذه المسألة' })).toBeVisible({ timeout: 30_000 });
+    } finally {
+      await context.setOffline(false);
+    }
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(page.getByRole('textbox', { name: 'ملاحظاتك حول هذه المسألة' })).toBeVisible({ timeout: 30_000 });
+    await expect(page).toHaveURL(/\/#\/lesson\/5$/);
   });
 
   // 11. الهيرو لزائر جديد (بلا كاش): تأجيل اتصال السحابة على الهيرو كان يُبقي شاشة

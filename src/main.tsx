@@ -20,7 +20,9 @@ if (!window.location.hash) {
   const hash = hashFromCleanPath(window.location.pathname);
   if (hash) {
     window.__currentCleanPath = window.location.pathname;
-    window.history.replaceState({ idx: 0 }, '', hash);
+    // الجذر لا المسار الحالي: لو بقي /lessons/5/ في العنوان لأعادت أي إعادة تحميل الزائر
+    // إلى الصفحة الثابتة بعد أن تنقّل داخل التطبيق.
+    window.history.replaceState({ idx: 0 }, '', `/${hash}`);
   }
 }
 

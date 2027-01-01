@@ -474,25 +474,24 @@
 /* ==================== أغلفة الكتب (تصميم جديد) ==================== */
 .book-item-btn {
   background-color: var(--card-bg) !important;
-  border-radius: 12px;
+  border-radius: 14px;
   overflow: hidden;
   display: flex;
   flex-direction: column;
   align-items: stretch;
   width: 100%;
-  transition: transform 0.25s ease, box-shadow 0.25s ease;
   border: 1px solid var(--border-color);
-}
-.book-item-btn {
-  border-radius: 14px;
-  overflow: hidden;
   transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.35s ease;
   perspective: 1000px;
   transform-style: preserve-3d;
 }
 
-.book-item-btn:hover {
-  transform: translateY(-8px) perspective(1000px) rotateY(-5deg) rotateX(2deg);
+/* الميلان لمؤشر دقيق فقط وبلا تفضيل تقليل الحركة: على اللمس كان يعلق بعد كل نقرة.
+   ملاحظة: قاعدة ‎.btn:hover العامة في index.css أعلى أولوية، فالفأرة ترى رفعًا بسيطًا لا ميلانًا. */
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .book-item-btn:hover {
+    transform: translateY(-8px) perspective(1000px) rotateY(-5deg) rotateX(2deg);
+  }
 }
 
 [data-theme="dark"] .book-item-btn {

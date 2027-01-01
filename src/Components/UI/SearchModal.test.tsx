@@ -36,6 +36,7 @@ describe('SearchModal Component', () => {
 
   afterEach(() => {
     cleanup();
+    vi.unstubAllGlobals();
   });
 
   it('لا يعرض النافذة إذا كان isOpen = false', () => {
@@ -139,5 +140,11 @@ describe('SearchModal Component', () => {
 
     const stored = JSON.parse(localStorage.getItem('recent_searches') || '[]');
     expect(stored).toContain('القبلة');
+  });
+
+  it.each([[false, 0], [true, 1]])('تلميح Enter والأسهم: مؤشر دقيق=%s → يظهر %i مرة', (finePointer, count) => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: finePointer && query.includes('hover: hover') }));
+    render(<SearchModal isOpen={true} onClose={vi.fn()} data={sampleLessons} onSelect={vi.fn()} />);
+    expect(screen.queryAllByText(/Enter لاختيار النتيجة/)).toHaveLength(count);
   });
 });
