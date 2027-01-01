@@ -176,4 +176,24 @@ describe('BooksView Component', () => {
       expect(screen.queryByRole('button', { name: /ابدأ من هنا/ })).toBeNull();
     });
   });
+
+  describe('الحافة المذهّبة', () => {
+    const edges = () => [...document.querySelectorAll<HTMLElement>('[data-gilded]')].map((el) => el.dataset.gilded);
+
+    it('يتبع الذهب نسبة القراءة، ولا يضيف نصًا أو عنصرًا لقارئ الشاشة', () => {
+      mockBooks = [...sampleBooks, { ...sampleBooks[1], bookName: 'كتاب الصيام', readCount: 0, progressPercent: 0 }];
+      render(<BooksView />);
+      expect(edges()).toEqual(['100', '31', '0']);
+      for (const el of document.querySelectorAll('[data-gilded]')) {
+        expect(el.getAttribute('aria-hidden')).toBe('true');
+        expect(el.textContent).toBe('');
+      }
+    });
+
+    it('مسألة واحدة من كتاب كبير تترك أثرًا مرئيًا', () => {
+      mockBooks = [{ ...sampleBooks[0], readCount: 1, progressPercent: 1 }];
+      render(<BooksView />);
+      expect(edges()).toEqual(['4']);
+    });
+  });
 });
