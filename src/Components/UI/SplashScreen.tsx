@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import logo from '../../assets/logo-circle-256.webp';
+import { prefersReducedMotion } from '../../utils/motion';
 
 interface SplashScreenProps {
   visible: boolean;
@@ -19,12 +20,6 @@ const WISDOM = [
   '﴿اقْرَأْ بِاسْمِ رَبِّكَ الَّذِي خَلَقَ﴾',
   'في طلبِ العلمِ عبادة',
 ];
-
-function prefersReducedMotion(): boolean {
-  return typeof window !== 'undefined'
-    && typeof window.matchMedia === 'function'
-    && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-}
 
 function FloatingParticles() {
   // جسيمات ثابتة المواضع (تُحسب مرة واحدة) تتلألأ وتطفو بهدوء

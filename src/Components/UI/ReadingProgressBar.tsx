@@ -2,12 +2,36 @@
 // يتتبع موضع التمرير في صفحة القراءة ويعرض نسبة مئوية
 // يعمل بشكل موحد على كل الشاشات (ديسكتوب/تابلت/موبايل): يحسب على عنصر التمرير الفعلي
 // ويعيد الحساب عند أي تغيّر في حجم المحتوى (فتح "قراءة المزيد"، تحميل النصوص، تغيّر الشاشة)
-import { useState, useEffect } from 'react';
+import { useState, useLayoutEffect, useRef } from 'react';
+import { prefersReducedMotion } from '../../utils/motion';
+
+/**
+ * يربط امتلاء الشريط بموضع التمرير داخل المتصفح نفسه (scroll-driven animation):
+ * لا مستمع تمرير ولا إعادة رسم React مع كل إطار. يرجع null إن لم يدعمه المتصفح.
+ * إن كان المحتوى أقصر من الشاشة يبقى الخط الزمني خاملًا فيظهر الشريط ممتلئًا، كالطريقة الاحتياطية.
+ */
+function bindToScroll(bar: HTMLElement | null): (() => void) | null {
+  // غير معرّفة في أنواع TypeScript بعد
+  const { ScrollTimeline } = window as unknown as {
+    ScrollTimeline?: new (options: { source: Element | null; axis: 'block' }) => AnimationTimeline;
+  };
+  if (!ScrollTimeline || !bar?.animate) return null;
+  const animation = bar.animate(
+    { transform: ['scaleX(0)', 'scaleX(1)'] },
+    { fill: 'both', timeline: new ScrollTimeline({ source: document.scrollingElement, axis: 'block' }) },
+  );
+  return () => animation.cancel();
+}
 
 const ReadingProgressBar = () => {
-  const [progress, setProgress] = useState(0);
+  // null = الشريط مربوط بالتمرير مباشرة ولا يحتاج قيمة محسوبة
+  const [progress, setProgress] = useState<number | null>(null);
+  const barRef = useRef<HTMLDivElement | null>(null);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    const unbind = bindToScroll(barRef.current);
+    if (unbind) return unbind;
+
     // نحدد عنصر التمرير الفعلي: document أو body أو أول حاوية قابلة للتمرير كبيرة
     const compute = () => {
       const sc = document.scrollingElement || document.documentElement;
@@ -68,11 +92,14 @@ const ReadingProgressBar = () => {
       }}
     >
       <div
+        ref={barRef}
+        data-testid="reading-progress"
         style={{
           height: '100%',
-          width: `${progress}%`,
+          width: `${progress ?? 100}%`,
+          transformOrigin: 'right', // الصفحة من اليمين لليسار
           background: 'linear-gradient(90deg, var(--primary-color) 0%, var(--accent-color) 100%)',
-          transition: 'width 0.1s linear',
+          transition: prefersReducedMotion() ? 'none' : 'width 0.1s linear',
           boxShadow: '0 0 8px rgba(251,220,153,0.6)',
           borderRadius: '0 2px 2px 0',
         }}

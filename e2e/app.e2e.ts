@@ -374,6 +374,40 @@ test.describe('المسارات الحرجة', () => {
     expect(sun.animations).toBe(0);
   });
 
+  test('30) شريط القراءة: الربط المباشر بالتمرير والطريقة الاحتياطية يعطيان القيم نفسها', async ({ page, context }) => {
+    const measure = async (target: Page): Promise<number[]> => {
+      await openLesson(target, 70);
+      const values: number[] = [];
+      for (const fraction of [0, 0.5, 1]) {
+        await target.evaluate((f) => {
+          const sc = document.scrollingElement!;
+          window.scrollTo({ top: (sc.scrollHeight - sc.clientHeight) * f, behavior: 'instant' });
+        }, fraction);
+        await target.waitForTimeout(400);
+        values.push(await target.getByTestId('reading-progress').evaluate((el) => {
+          const box = el.getBoundingClientRect();
+          // الصفحة من اليمين لليسار: الشريط يبدأ من الحافة اليمنى دائمًا
+          if (box.width > 1 && Math.abs(box.right - document.documentElement.clientWidth) > 1) return -1;
+          return box.width / document.documentElement.clientWidth;
+        }));
+      }
+      return values;
+    };
+
+    expect(await page.evaluate(() => 'ScrollTimeline' in window)).toBe(true);
+    const native = await measure(page);
+
+    const legacy = await context.newPage();
+    await legacy.addInitScript(() => { Reflect.deleteProperty(window, 'ScrollTimeline'); });
+    const fallback = await measure(legacy);
+
+    for (const values of [native, fallback]) {
+      expect(values[0]).toBeCloseTo(0, 1);
+      expect(values[1]).toBeCloseTo(0.5, 1);
+      expect(values[2]).toBeCloseTo(1, 1);
+    }
+  });
+
   // 10. اختبار وضع الأوفلاين (PWA Offline Capability):
   // التحقق من أن التطبيق يعمل من الكاش المحلي بلا اتصال بالشبكة حتى بعد إغلاقه وفتحه من جديد
   test('10) وضع عدم الاتصال (Offline Mode): التطبيق يعمل ويتصفح المحتوى بلا اتصال بالإنترنت', async ({ context, page }) => {
