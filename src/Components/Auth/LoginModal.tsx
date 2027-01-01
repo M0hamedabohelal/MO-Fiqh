@@ -6,6 +6,7 @@ import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { FiX, FiLogIn, FiUserPlus, FiMail, FiLock, FiUser, FiLogOut, FiArrowLeft } from 'react-icons/fi';
 import { FcGoogle } from 'react-icons/fc';
 import { useAuth } from './AuthContext';
+import { requestPasswordReset } from '../../features/account/passwordReset';
 
 interface LoginModalProps {
   isOpen: boolean;
@@ -23,6 +24,8 @@ const LoginModal = ({ isOpen, onClose, onSuccess }: LoginModalProps) => {
   const [displayName, setDisplayName] = useState('');
   const [busy, setBusy] = useState(false);
   const [googleBusy, setGoogleBusy] = useState(false);
+  const [resetResult, setResetResult] = useState<{ sent: boolean; message: string } | null>(null);
+  const emailRef = useRef<HTMLInputElement | null>(null);
 
   const dialogRef = useRef<HTMLDivElement | null>(null);
   useFocusTrap(dialogRef, isOpen, onClose, 'input:not([disabled])');
@@ -73,6 +76,15 @@ const LoginModal = ({ isOpen, onClose, onSuccess }: LoginModalProps) => {
     }
   };
 
+  // البريد وحده مطلوب هنا، فنفحص حقله دون نموذج الدخول كله
+  const handlePasswordReset = async (): Promise<void> => {
+    if (!emailRef.current?.reportValidity()) return;
+    setResetResult(null);
+    setBusy(true);
+    setResetResult(await requestPasswordReset(email));
+    setBusy(false);
+  };
+
   const handleLogout = async (): Promise<void> => {
     try {
       await logout();
@@ -83,6 +95,7 @@ const LoginModal = ({ isOpen, onClose, onSuccess }: LoginModalProps) => {
 
   const switchMode = (): void => {
     setMode((prev) => (prev === 'login' ? 'register' : 'login'));
+    setResetResult(null);
   };
 
   // ✅ إصلاح مشكلة Dark mode: تحديد الألوان بشكل صريح بدلاً من CSS variables غير المتوافقة مع Bootstrap
@@ -221,6 +234,12 @@ const LoginModal = ({ isOpen, onClose, onSuccess }: LoginModalProps) => {
                 </div>
               )}
 
+              {resetResult && (
+                <div className={`alert ${resetResult.sent ? 'alert-success' : 'alert-danger'} py-2 small mb-3`} role="status" style={{ borderRadius: '10px' }}>
+                  {resetResult.message}
+                </div>
+              )}
+
               {mode === 'register' && (
                 <div className="mb-3 position-relative">
                   <FiUser
@@ -248,6 +267,7 @@ const LoginModal = ({ isOpen, onClose, onSuccess }: LoginModalProps) => {
                   size={16}
                 />
                 <input
+                  ref={emailRef}
                   type="email"
                   className="login-input"
                   placeholder="البريد الإلكتروني"
@@ -261,7 +281,7 @@ const LoginModal = ({ isOpen, onClose, onSuccess }: LoginModalProps) => {
               </div>
 
               {/* ✅ حقل كلمة المرور بإصلاح Dark mode */}
-              <div className="mb-4 position-relative">
+              <div className={`${mode === 'login' ? 'mb-2' : 'mb-4'} position-relative`}>
                 <FiLock
                   className="position-absolute"
                   style={{ top: '50%', right: '14px', transform: 'translateY(-50%)', zIndex: 5, color: 'var(--primary-color)' }}
@@ -280,6 +300,18 @@ const LoginModal = ({ isOpen, onClose, onSuccess }: LoginModalProps) => {
                   style={{ ...inputStyle, textAlign: 'left', paddingLeft: '14px', paddingRight: '44px' }}
                 />
               </div>
+
+              {mode === 'login' && (
+                <button
+                  type="button"
+                  className="btn btn-link text-decoration-none p-0 small mb-3"
+                  style={{ color: 'var(--primary-color)', fontSize: '0.85rem' }}
+                  onClick={handlePasswordReset}
+                  disabled={busy || !isFirebaseConfigured}
+                >
+                  نسيت كلمة المرور؟
+                </button>
+              )}
 
               <button
                 type="submit"
