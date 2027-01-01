@@ -39,6 +39,8 @@ jobs:
           VITE_FIREBASE_APPCHECK_KEY=${{ vars.VITE_FIREBASE_APPCHECK_KEY }}
           EOF
 
+      # المستودع عام: مفتاح قاعدة البيانات لا يُذكر في أي workflow هنا (مكانه المستودع الخاص).
+      - run: npm run check:workflows
       - run: npm run typecheck
       - run: npm run lint
       - run: npm run deadcode

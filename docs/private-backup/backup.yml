@@ -1,0 +1,179 @@
+# النسخ الاحتياطي المشفّر لقاعدة Firestore.
+#
+# هذا الملف قالب: لا يعمل من هنا. انسخه إلى المستودع الخاص في
+#   .github/workflows/backup.yml
+# واتبع docs/private-backup/README.md بالترتيب.
+#
+# يحتاج في المستودع الخاص (Settings → Secrets and variables → Actions):
+#   Variable  AGE_RECIPIENTS            المفتاحان العامان age1... (أساسي واحتياطي)
+#   Secret    HEALTHCHECKS_PING_URL     رابط المراقب الخارجي
+#   Secret    FIREBASE_SERVICE_ACCOUNT  حساب roles/datastore.viewer فقط، ويُضاف بعد اختبار الفشل
+#
+# المفتاح الخاص لـ age لا يوضع في GitHub أبدًا.
+name: Encrypted Firestore Backup
+
+on:
+  workflow_dispatch:
+  # لا تفعّل الجدولة قبل نجاح النسخة اليدوية الأولى وتجربة الاسترجاع (الخطوة 10).
+  # الموعد قبيل تجدد حصة القراءات المجانية، وبعيد عن أول الساعة المزدحم.
+  # schedule:
+  #   - cron: '17 6 * * *'
+
+concurrency:
+  group: encrypted-firestore-backup
+  cancel-in-progress: false
+
+permissions: {}
+
+env:
+  # الالتزام الذي راجعته من المستودع العام. لا تكتب اسم فرع: أي تغيير هناك كان سيعمل هنا بسرّك.
+  PINNED_COMMIT: REPLACE_WITH_REVIEWED_COMMIT_SHA
+
+jobs:
+  backup:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Check settings before touching any data
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AGE_RECIPIENTS: ${{ vars.AGE_RECIPIENTS }}
+          # نمرر «موجود أم لا» فقط، لا القيمة.
+          HAS_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT != '' }}
+          HAS_PING_URL: ${{ secrets.HEALTHCHECKS_PING_URL != '' }}
+        run: |
+          problems=0
+          problem() { echo "::error::$1"; problems=$((problems + 1)); }
+
+          [ "$(gh api "repos/$GITHUB_REPOSITORY" --jq .private)" = "true" ] \
+            || problem "This repository is not private. Backups must never run from a public repository."
+          [[ "$PINNED_COMMIT" =~ ^[0-9a-f]{40}$ ]] \
+            || problem "PINNED_COMMIT must be a full 40-character commit SHA."
+          [ -n "$AGE_RECIPIENTS" ] \
+            || problem "The AGE_RECIPIENTS variable is missing."
+          [ "$HAS_PING_URL" = "true" ] \
+            || problem "The HEALTHCHECKS_PING_URL secret is missing."
+          [ "$HAS_SERVICE_ACCOUNT" = "true" ] \
+            || problem "The FIREBASE_SERVICE_ACCOUNT secret is missing. Nothing was exported or uploaded."
+
+          [ "$problems" -eq 0 ]
+
+      - name: Get the reviewed backup scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: M0hamedabohelal/MO-Fiqh
+          ref: ${{ env.PINNED_COMMIT }}
+          persist-credentials: false
+
+      - name: Confirm the exact commit
+        run: '[ "$(git rev-parse HEAD)" = "$PINNED_COMMIT" ]'
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+
+      # بلا سكربتات تثبيت، وبلا أي سر في هذه الخطوة.
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+
+      # التصدير والعد المستقل والبصمات والتشفير في عملية واحدة؛ النص المقروء لا يُكتب إلى القرص.
+      - name: Export, verify and encrypt
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          BACKUP_RECIPIENTS: ${{ vars.AGE_RECIPIENTS }}
+          BACKUP_SOURCE_COMMIT: ${{ env.PINNED_COMMIT }}
+          BACKUP_OUTPUT_DIR: ${{ runner.temp }}/encrypted-backup
+        run: npm run --silent backup
+
+      - name: Refuse anything that is not one age-encrypted file
+        id: verify
+        run: npm run --silent backup:verify -- "$RUNNER_TEMP/encrypted-backup"
+
+      # أول نسخة ناجحة في الشهر تبقى 90 يومًا، والبقية 30 يومًا.
+      - name: Choose retention
+        id: retention
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          monthly="yassir-backup-monthly-$(date -u +%Y-%m)"
+          existing=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$monthly" --jq .total_count)
+          if [ "$existing" = "0" ]; then
+            echo "name=$monthly" >> "$GITHUB_OUTPUT"
+            echo "days=90" >> "$GITHUB_OUTPUT"
+          else
+            echo "name=yassir-backup-daily-$(date -u +%Y-%m-%d)-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+            echo "days=30" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Upload the encrypted file
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.retention.outputs.name }}
+          path: ${{ steps.verify.outputs.file }}
+          retention-days: ${{ steps.retention.outputs.days }}
+          if-no-files-found: error
+          compression-level: 0
+
+      - name: Download it again
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ steps.retention.outputs.name }}
+          path: ${{ runner.temp }}/uploaded-copy
+
+      - name: Confirm the stored copy is identical
+        env:
+          FILE_NAME: ${{ steps.verify.outputs.name }}
+          EXPECTED_SHA256: ${{ steps.verify.outputs.sha256 }}
+        run: echo "$EXPECTED_SHA256  $RUNNER_TEMP/uploaded-copy/$FILE_NAME" | sha256sum --check --status
+
+      - name: Delete local copies
+        if: ${{ always() }}
+        run: rm -rf "$RUNNER_TEMP/encrypted-backup" "$RUNNER_TEMP/uploaded-copy"
+
+  # مهمة منفصلة: تعمل حتى لو انتهت مهلة النسخ، ولا يصل رابط المراقب إلى كود المشروع أو حزم npm.
+  report:
+    needs: backup
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      ISSUE_TITLE: Firestore backup is failing
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      # طلب GET بلا أي بيانات، ولا يُرسل إلا بعد التحقق من النسخة المرفوعة.
+      - name: Tell the external monitor that the backup succeeded
+        if: ${{ needs.backup.result == 'success' }}
+        env:
+          PING_URL: ${{ secrets.HEALTHCHECKS_PING_URL }}
+        run: |
+          if ! curl --fail --silent --proto '=https' --max-time 15 --retry 3 --output /dev/null "$PING_URL"; then
+            echo "::error::The backup succeeded, but the external monitor could not be reached."
+            exit 1
+          fi
+
+      - name: Close the failure issue
+        if: ${{ needs.backup.result == 'success' }}
+        run: |
+          number=$(gh issue list --state open --limit 100 --json number,title --jq 'map(select(.title == env.ISSUE_TITLE)) | .[0].number // empty')
+          if [ -n "$number" ]; then
+            gh issue close "$number" --comment "✅ The backup works again: $RUN_URL"
+          fi
+
+      - name: Open or update the failure issue
+        if: ${{ needs.backup.result != 'success' }}
+        run: |
+          number=$(gh issue list --state open --limit 100 --json number,title --jq 'map(select(.title == env.ISSUE_TITLE)) | .[0].number // empty')
+          if [ -z "$number" ]; then
+            gh issue create --title "$ISSUE_TITLE" --assignee "$GITHUB_REPOSITORY_OWNER" \
+              --body "❌ Consecutive failures: 1. No backup from this run should be trusted. Run: $RUN_URL"
+          else
+            previous=$(gh issue view "$number" --json comments --jq '[.comments[] | select(.body | startswith("❌"))] | length')
+            gh issue comment "$number" --body "❌ Consecutive failures: $((previous + 2)). Run: $RUN_URL"
+          fi

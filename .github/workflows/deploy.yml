@@ -22,6 +22,10 @@ on:
   # إتاحة النشر اليدوي من تبويب Actions بلا دفعة جديدة
   workflow_dispatch:
 
+# النشر يستخدم FIREBASE_TOKEN، فلا يحتاج GITHUB_TOKEN إلا قراءة الكود.
+permissions:
+  contents: read
+
 # لا تتزامن نشرتان: الثانية تنتظر أو تُلغى إن جاءت دفعة أحدث
 concurrency:
   group: deploy-main
@@ -34,7 +38,21 @@ jobs:
     # لا ننشر من forks، ولا ننشر إلا بعد نجاح CI على main أو تشغيل يدوي.
     # ملاحظة: `secrets` ممنوع داخل `if` (GitHub يرفض الملف: Unrecognized named-value)،
     # فنشرط على اسم المستودع فقط ونترك غياب السرّ يُفشل خطوة النشر وحدها.
-    if: ${{ github.repository_owner == 'M0hamedabohelal' && (github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main')) }}
+    #
+    # اسم الفرع وحده لا يكفي: أي fork يستطيع تسمية فرعه main ثم فتح PR، فينجح CI عليه
+    # ويصل الحدث إلى هنا بأسرار المستودع. لذلك نشترط دفعة (push) من المستودع نفسه.
+    # الحالات مختبرة في scripts/public-workflows.test.mjs.
+    if: >-
+      github.repository == 'M0hamedabohelal/MO-Fiqh' &&
+      (
+        (github.event_name == 'workflow_dispatch' &&
+         github.ref == 'refs/heads/main') ||
+        (github.event_name == 'workflow_run' &&
+         github.event.workflow_run.conclusion == 'success' &&
+         github.event.workflow_run.event == 'push' &&
+         github.event.workflow_run.head_branch == 'main' &&
+         github.event.workflow_run.head_repository.full_name == github.repository)
+      )
     steps:
       - uses: actions/checkout@v4
         with:
