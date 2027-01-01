@@ -1,85 +1,60 @@
-// Full Admin SDK backup. Never fall back to client rules: partial backups must fail closed.
-import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+// نسخة كاملة عبر Admin SDK، مشفّرة دائمًا بمفتاحين عامين (age).
+// المحتوى المقروء يبقى في الذاكرة فقط: لا يُكتب إلى القرص في أي خطوة، فلا يوجد ملف مكشوف يُنسى أو يُرفع.
+//
+//   BACKUP_RECIPIENTS="age1... age1..." npm run backup
+//   npm run backup -- --emulator        (محاكي محلي فقط، بلا مفتاح)
+import { appendFileSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { assertAgeFile, encryptBackup, parseRecipients, sha256Hex } from './backup-crypto.mjs';
 import { applyRetentionPolicy } from './backup-retention.mjs';
-import { exportFirestoreBackup, validateFirestoreBackup } from './firestore-backup-core.mjs';
+import { describeError, openFirestore } from './backup-runtime.mjs';
+import { BackupError, MAX_BACKUP_READS, exportFirestoreBackup, validateFirestoreBackup } from './firestore-backup-core.mjs';
 
-const scriptsDir = dirname(fileURLToPath(import.meta.url));
-const root = join(scriptsDir, '..');
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const backupsDir = process.env.BACKUP_OUTPUT_DIR || join(root, 'backups');
+const emulator = process.argv.includes('--emulator');
 
-function readServiceAccount() {
-  const envKey = process.env.FIREBASE_SERVICE_ACCOUNT?.trim();
-  if (envKey) {
-    try {
-      return envKey.startsWith('{') ? JSON.parse(envKey) : JSON.parse(Buffer.from(envKey, 'base64').toString('utf8'));
-    } catch (error) {
-      throw new Error(`FIREBASE_SERVICE_ACCOUNT is present but is not valid JSON or base64 encoded JSON: ${error.message}`, { cause: error });
-    }
-  }
-
-  const keyPath = process.env.GOOGLE_APPLICATION_CREDENTIALS || join(scriptsDir, 'service-account.json');
-  if (!existsSync(keyPath)) {
-    throw new Error('Missing FIREBASE_SERVICE_ACCOUNT. Create a Firebase service account key and save it as the repository Actions secret FIREBASE_SERVICE_ACCOUNT.');
-  }
+function writeEncrypted(encrypted) {
+  const stamp = new Date().toISOString().slice(0, 19).replace('T', '_').replaceAll(':', '-');
+  const outputPath = join(backupsDir, `firestore-full-backup-${stamp}.json.gz.age`);
+  const temporaryPath = `${outputPath}.partial`;
+  mkdirSync(backupsDir, { recursive: true });
   try {
-    return JSON.parse(readFileSync(keyPath, 'utf8'));
+    writeFileSync(temporaryPath, encrypted, { flag: 'wx', mode: 0o600 });
+    const onDisk = readFileSync(temporaryPath);
+    assertAgeFile(onDisk);
+    if (sha256Hex(onDisk) !== sha256Hex(encrypted)) throw new BackupError('The file on disk differs from the encrypted data.');
+    renameSync(temporaryPath, outputPath);
   } catch (error) {
-    throw new Error(`Service account file ${keyPath} is not valid JSON: ${error.message}`, { cause: error });
+    rmSync(temporaryPath, { force: true });
+    throw error;
   }
-}
-
-function validateServiceAccount(account) {
-  const missing = ['project_id', 'client_email', 'private_key'].filter((key) => typeof account?.[key] !== 'string' || !account[key].trim());
-  if (missing.length) throw new Error(`Service account is missing required fields: ${missing.join(', ')}.`);
-  const configuredProject = process.env.VITE_FIREBASE_PROJECT_ID;
-  if (configuredProject && configuredProject !== account.project_id) {
-    throw new Error(`Service account project ${account.project_id} does not match VITE_FIREBASE_PROJECT_ID ${configuredProject}.`);
-  }
-}
-
-function timestamp() {
-  const now = new Date();
-  const pad = (value) => String(value).padStart(2, '0');
-  return `${now.getUTCFullYear()}-${pad(now.getUTCMonth() + 1)}-${pad(now.getUTCDate())}_${pad(now.getUTCHours())}-${pad(now.getUTCMinutes())}-${pad(now.getUTCSeconds())}`;
+  return outputPath;
 }
 
 try {
-  const serviceAccount = readServiceAccount();
-  validateServiceAccount(serviceAccount);
-  const { initializeApp, cert, getApps } = await import('firebase-admin/app');
-  const { getFirestore } = await import('firebase-admin/firestore');
-  if (!getApps().some((app) => app.name === '[DEFAULT]')) {
-    initializeApp({ credential: cert(serviceAccount), projectId: serviceAccount.project_id });
-  }
-
-  const backup = await exportFirestoreBackup(getFirestore(), {
-    projectId: serviceAccount.project_id,
-    exportedAt: new Date().toISOString(),
+  // المفتاحان العامان أولًا: لا نقرأ بيانات أي مستخدم قبل أن نتأكد أننا نستطيع تشفيرها.
+  const recipients = parseRecipients(process.env.BACKUP_RECIPIENTS);
+  const { db, projectId } = await openFirestore({ emulator });
+  const backup = await exportFirestoreBackup(db, {
+    projectId,
+    sourceCommit: process.env.BACKUP_SOURCE_COMMIT || null,
+    onRetry: ({ attempt, maxAttempts, reason }) => console.warn(`⚠️ Attempt ${attempt}/${maxAttempts} discarded: ${reason}`),
   });
   const validation = validateFirestoreBackup(backup);
-  const outputPath = join(backupsDir, `firestore-full-backup-${timestamp()}.json`);
-  const temporaryPath = `${outputPath}.partial`;
-  const json = JSON.stringify(backup, null, 2);
-  if (!json || Buffer.byteLength(json) === 0) throw new Error('Serialized backup is empty; refusing to write or prune backups.');
+  const encrypted = await encryptBackup(backup, recipients);
+  const outputPath = writeEncrypted(encrypted);
 
-  mkdirSync(backupsDir, { recursive: true });
-  writeFileSync(temporaryPath, json, { encoding: 'utf8', flag: 'wx' });
-  const onDiskBackup = JSON.parse(readFileSync(temporaryPath, 'utf8'));
-  validateFirestoreBackup(onDiskBackup);
-  if (onDiskBackup.documentCount !== validation.documentCount) throw new Error('On-disk backup validation count differs from the exported document count.');
-  renameSync(temporaryPath, outputPath);
-
-  console.log(`BACKUP_FILE=${outputPath}`);
-  console.log(`BACKUP_DOCUMENT_COUNT=${validation.documentCount}`);
-  console.log(`BACKUP_COLLECTION_COUNT=${validation.collectionCount}`);
-  console.log(`BACKUP_LESSON_COUNT=${validation.lessonCount}`);
-  console.log(`✅ Complete Firestore backup written: ${outputPath}`);
+  const { attempts, reads, unexpectedIds } = backup.manifest.verification;
+  console.log(`✅ Encrypted backup written: ${basename(outputPath)} (${encrypted.length} bytes)`);
+  console.log(`   Documents: ${validation.documentCount}; collections: ${validation.collectionCount}; lessons: ${validation.lessonCount}`);
+  console.log(`   Independent count(): matched on attempt ${attempts}; Firestore reads: ${reads} of ${MAX_BACKUP_READS}`);
+  if (unexpectedIds.length) console.warn(`⚠️ New collection names were included but are not in the known schema: ${unexpectedIds.join(', ')}`);
   applyRetentionPolicy(backupsDir);
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `backup_path=${outputPath}\n`);
 } catch (error) {
-  console.error(`❌ Firestore backup failed: ${error.stack || error.message}`);
-  console.error('Retention pruning runs only after a complete export is written and validated.');
+  console.error(`❌ Firestore backup failed: ${describeError(error)}`);
+  console.error('Nothing was written and no older backup was removed.');
   process.exitCode = 1;
 }
