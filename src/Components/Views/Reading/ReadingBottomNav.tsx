@@ -1,4 +1,4 @@
-import { FiChevronLeft, FiChevronRight, FiBookOpen } from 'react-icons/fi';
+import { FiChevronLeft, FiChevronRight, FiBookOpen, FiCheckCircle, FiPrinter } from 'react-icons/fi';
 import { triggerHaptic } from '../../../utils/haptics';
 import { toArabicNumerals } from '../../../utils/numerals';
 
@@ -12,6 +12,9 @@ interface ReadingBottomNavProps {
   onNext: () => void;
   prevLessonTitle?: string;
   nextLessonTitle?: string;
+  isRead: boolean;
+  onToggleRead: () => void;
+  onPrintChapter: () => void;
 }
 
 export const ReadingBottomNav = ({
@@ -24,6 +27,9 @@ export const ReadingBottomNav = ({
   onNext,
   prevLessonTitle,
   nextLessonTitle,
+  isRead,
+  onToggleRead,
+  onPrintChapter,
 }: ReadingBottomNavProps) => {
   const hasPage = Boolean(String(pageNumber ?? '').trim());
 
@@ -35,6 +41,18 @@ export const ReadingBottomNav = ({
   const handleNext = () => {
     triggerHaptic('light');
     onNext();
+  };
+
+  // يُعلّم المسألة ويكمل: القارئ عند نهايتها فلا يعود إلى أعلى الشاشة
+  const handleDone = () => {
+    triggerHaptic('success');
+    onToggleRead();
+    if (canGoNext) onNext();
+  };
+
+  const handleUndo = () => {
+    triggerHaptic('light');
+    onToggleRead();
   };
 
   return (
@@ -49,6 +67,32 @@ export const ReadingBottomNav = ({
             <span>صفحة {toArabicNumerals(String(pageNumber ?? ''))}</span>
           </span>
         )}
+      </div>
+      <div className="d-flex gap-2 mb-2">
+        {isRead ? (
+          <button
+            type="button"
+            className="btn reading-done-btn is-read"
+            onClick={handleUndo}
+            aria-label="إلغاء التعليم كمقروءة"
+            title="أتممت قراءة هذه المسألة (اضغط للإلغاء)"
+          >
+            <FiCheckCircle size={18} aria-hidden="true" /> أتممتها
+          </button>
+        ) : (
+          <button type="button" className="btn reading-done-btn" onClick={handleDone}>
+            <FiCheckCircle size={18} aria-hidden="true" /> {canGoNext ? 'أتممت، والتالية' : 'أتممت المسألة'}
+          </button>
+        )}
+        <button
+          type="button"
+          className="btn nav-lesson-btn flex-shrink-0"
+          onClick={onPrintChapter}
+          aria-label="طباعة الباب كاملاً"
+          title="طباعة الباب كاملاً"
+        >
+          <FiPrinter size={18} aria-hidden="true" /> طباعة
+        </button>
       </div>
       <div className="reading-bottom-nav-buttons">
         <button

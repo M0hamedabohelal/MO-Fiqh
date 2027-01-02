@@ -27,7 +27,7 @@ import type { Lesson } from '../../types';
 import { getStopMarkForBook } from '../../features/stopMarks';
 import { TextSelectionBubble } from './Reading/TextSelectionBubble';
 import { ReadingHeaderBar } from './Reading/ReadingHeaderBar';
-import { ReadingTopNav } from './Reading/ReadingTopNav';
+import { ChapterDots } from './Reading/ChapterDots';
 import { ReadingBottomNav } from './Reading/ReadingBottomNav';
 import { StopRibbon } from './Reading/StopRibbon';
 import { useTextSelection } from './Reading/useTextSelection';
@@ -156,19 +156,21 @@ const ReadingView = () => {
     window.scrollTo({ top: 0 });
   }, [lessonId]);
 
-  // تتبع تمرير الصفحة لتثبيت اسم المسألة في الشريط العلوي عند التمرير
+  // تتبع تمرير الصفحة لتثبيت اسم المسألة في الشريط العلوي عند التمرير.
+  // العنصر في الحالة لا في مرجع: العنوان الجديد يُركَّب بعد انتهاء حركة خروج السابق، فلو رُبط
+  // المراقب برقم المسألة تعلّق بالعنوان القديم وبقي الشريط ظاهرًا في أول المسألة التالية.
   const [isTitleScrolled, setIsTitleScrolled] = useState(false);
-  const titleRef = useRef<HTMLHeadingElement | null>(null);
+  const [titleElement, setTitleElement] = useState<HTMLHeadingElement | null>(null);
 
   useEffect(() => {
-    const el = titleRef.current;
-    if (!el || typeof IntersectionObserver === 'undefined') {
+    if (typeof IntersectionObserver === 'undefined') {
       const handleScroll = (): void => {
         setIsTitleScrolled(window.scrollY > 120);
       };
       window.addEventListener('scroll', handleScroll, { passive: true });
       return () => window.removeEventListener('scroll', handleScroll);
     }
+    if (!titleElement) return undefined;
 
     const observer = new IntersectionObserver(
       ([entry]) => {
@@ -181,9 +183,9 @@ const ReadingView = () => {
       }
     );
 
-    observer.observe(el);
+    observer.observe(titleElement);
     return () => observer.disconnect();
-  }, [lessonId]);
+  }, [titleElement]);
 
   if (!lesson) {
     return (
@@ -219,9 +221,6 @@ const ReadingView = () => {
       {/* شريط التحكم العلوي المدمج — مثبت أعلى شاشة القراءة */}
       <ReadingHeaderBar
         onBackToIndex={onBackToIndex}
-        isRead={isRead}
-        onToggleRead={onToggleRead}
-        onPrintChapter={handlePrintChapter}
         fontSize={fontSize}
         setFontSize={setFontSize}
         isBookmarked={isBookmarked}
@@ -229,7 +228,16 @@ const ReadingView = () => {
         onOpenTOC={() => setIsTOCOpen((prev) => !prev)}
         lessonTitle={cleanedTitle}
         isScrolled={isTitleScrolled}
-      />
+      >
+        {currentChapterLessons.length > 1 && (
+          <ChapterDots
+            lessons={currentChapterLessons}
+            currentLessonId={lesson.id}
+            readLessonIds={readLessons}
+            onSelect={onSelectLesson}
+          />
+        )}
+      </ReadingHeaderBar>
 
       {/* حاوية محتوى الدرس مع استجابة فورية لإيماءة السحب اللمسية */}
       <div
@@ -247,28 +255,12 @@ const ReadingView = () => {
             exit={isSmallScreen ? { opacity: 0, scale: 0.985 } : { opacity: 0, y: -12 }}
             transition={{ duration: 0.18, ease: 'easeOut' }}
           >
-          {/* شريط التنقل العلوي بين المسائل ونقاط الباب */}
-          <ReadingTopNav
-            currentIndex={currentIndex}
-            totalLessons={lessons.length}
-            canGoPrev={canGoPrev}
-            canGoNext={canGoNext}
-            onPrev={onPrev}
-            onNext={onNext}
-            prevLessonTitle={prevLesson?.title}
-            nextLessonTitle={nextLesson?.title}
-            chapterLessons={currentChapterLessons}
-            currentLessonId={lesson.id}
-            readLessonIds={readLessons}
-            onSelectChapterLesson={onSelectLesson}
-          />
-
           {/* مسار التصفح الفقهي */}
           <Breadcrumb book={lesson.bookName} chapter={lesson.chapterName} />
 
           {/* اسم المسألة الرئيسي */}
           <h2
-            ref={titleRef}
+            ref={setTitleElement}
             className="h4 h3-md mb-2 mb-md-3 fw-bold mt-2 mt-md-4 text-center reading-lesson-title"
             style={{
               color: 'var(--primary-color)',
@@ -280,20 +272,21 @@ const ReadingView = () => {
           </h2>
 
           {/* شارات وبيانات المسألة */}
-          <div className="reading-meta position-relative d-flex justify-content-center align-items-center flex-wrap gap-2 mb-3 mb-md-4">
+          <div className="reading-meta position-relative d-flex justify-content-center align-items-center flex-wrap gap-1 gap-md-2 mb-2 mb-md-4">
             {isStopMarked && <StopRibbon tappedRef={stopMarkTappedRef} />}
             {String(lesson.pageNumber ?? '').trim() && (
-              <span className="badge badge-custom d-inline-flex align-items-center py-1 px-2 px-md-3 shadow-sm">
-                <FiBook className="ms-1 ms-md-2" style={{ color: 'var(--accent-color)' }} /> ص {toArabicNumerals(String(lesson.pageNumber))}
+              <span className="badge badge-custom d-inline-flex align-items-center py-1 px-1 px-md-3 shadow-sm">
+                <FiBook className="d-none d-md-inline ms-md-2" style={{ color: 'var(--accent-color)' }} /> ص {toArabicNumerals(String(lesson.pageNumber))}
               </span>
             )}
             {String(lesson.videoNumber ?? '').trim() && (
-              <span className="badge badge-custom d-inline-flex align-items-center py-1 px-2 px-md-3 shadow-sm">
-                <FiVideo className="ms-1 ms-md-2" style={{ color: 'var(--accent-color)' }} /> {lesson.videoNumber}
+              <span className="badge badge-custom d-inline-flex align-items-center py-1 px-1 px-md-3 shadow-sm">
+                <FiVideo className="d-none d-md-inline ms-md-2" style={{ color: 'var(--accent-color)' }} /> {lesson.videoNumber}
               </span>
             )}
+            {/* على الهاتف يكفي ظهوره في بطاقة الفيديو، فتبقى الشارات في سطر واحد */}
             {String(lesson.videoTimestamp ?? '').trim() && (
-              <span className="badge badge-custom d-inline-flex align-items-center py-1 px-2 px-md-3 shadow-sm">
+              <span className="badge badge-custom d-none d-md-inline-flex align-items-center py-1 px-2 px-md-3 shadow-sm">
                 <FiClock className="ms-1 ms-md-2" style={{ color: 'var(--accent-color)' }} /> يبدأ: {lesson.videoTimestamp}
               </span>
             )}
@@ -402,6 +395,9 @@ const ReadingView = () => {
             onNext={onNext}
             prevLessonTitle={prevLesson?.title}
             nextLessonTitle={nextLesson?.title}
+            isRead={isRead}
+            onToggleRead={onToggleRead}
+            onPrintChapter={handlePrintChapter}
           />
         </motion.div>
       </AnimatePresence>

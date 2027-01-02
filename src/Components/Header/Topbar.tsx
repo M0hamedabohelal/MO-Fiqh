@@ -43,11 +43,15 @@ const Topbar = ({ theme, toggleTheme }: TopbarProps) => {
     return 'داكن';
   };
 
+  // أثناء القراءة على الهاتف يُترك أعلى الشاشة للنص. حالة الاتصال وتعديل المشرف يبقيان
+  const isReading = currentView === 'reading';
+  const hideOnPhone = isReading ? 'd-none d-md-flex' : 'd-flex';
+
   return (
     <>
-    <div className="topbar-row d-flex justify-content-start align-items-center mb-3 gap-1 flex-wrap">
+    <div className={`topbar-row d-flex justify-content-start align-items-center gap-1 flex-wrap ${isReading ? 'mb-md-3' : 'mb-3'}`}>
       <button
-        className="btn btn-link d-flex align-items-center gap-1 position-relative"
+        className={`btn btn-link ${hideOnPhone} align-items-center gap-1 position-relative`}
         style={{ color: 'var(--text-main)', textDecoration: 'none' }}
         onClick={handleOpenAnnouncements}
         title="الإشعارات"
@@ -62,7 +66,7 @@ const Topbar = ({ theme, toggleTheme }: TopbarProps) => {
       </button>
 
       <button
-        className="btn btn-link d-flex align-items-center gap-1 ms-2"
+        className={`btn btn-link ${hideOnPhone} align-items-center gap-1 ms-2`}
         style={{ color: 'var(--text-main)', textDecoration: 'none', fontSize: '0.85rem' }}
         onClick={cycleTheme}
         title={`الوضع الحالي: ${getThemeLabel()}`}
@@ -85,7 +89,7 @@ const Topbar = ({ theme, toggleTheme }: TopbarProps) => {
       )}
 
       {/* زر تعديل المسألة — يظهر للأدمن فقط عند تصفح مسألة وفي الجانب المقابل للثيم والإشعارات */}
-      {isAdminUser && currentView === 'reading' && currentLesson && (
+      {isAdminUser && isReading && currentLesson && (
         <button
           type="button"
           onClick={() => openAdminEditLesson?.(currentLesson.id)}

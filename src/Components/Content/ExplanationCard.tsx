@@ -239,7 +239,7 @@ const ExplanationCard = ({ explanation, searchQuery, glossary = defaultGlossary 
               <button
                 type="button"
                 onClick={handleToggleExpand}
-                className="btn btn-sm d-inline-flex align-items-center gap-1 px-2 py-1"
+                className="btn btn-sm d-inline-flex align-items-center justify-content-center gap-1 px-2 py-1"
                 title={isExpanded ? 'طي الشرح' : 'توسيع الشرح'}
                 aria-label={isExpanded ? 'طي الشرح (الترويسة)' : 'توسيع الشرح (الترويسة)'}
                 aria-expanded={isExpanded}
@@ -249,6 +249,8 @@ const ExplanationCard = ({ explanation, searchQuery, glossary = defaultGlossary 
                   color: 'var(--primary-color)',
                   fontSize: '0.82rem',
                   fontWeight: 600,
+                  minWidth: '40px',
+                  minHeight: '40px',
                 }}
               >
                 {isExpanded ? <FiChevronUp size={16} /> : <FiChevronDown size={16} />}

@@ -112,3 +112,109 @@ test.describe('ع٩: زر الرجوع يغلق النافذة المفتوحة'
     });
   }
 });
+
+test.describe('ع١٠ وع١١ وع١٣: أول شاشة للقراءة', () => {
+  test.use({ viewport: { width: 360, height: 740 } });
+  test.beforeEach(({ context }) => seed(context));
+
+  const toolbar = (page: Page): Locator => page.getByRole('region', { name: 'شريط أدوات القراءة' });
+  const bodyText = (page: Page): Locator => page.locator('[data-reading-text]');
+  /** موضع أول سطر من المتن بعد استقرار حركة الدخول */
+  const firstLineTop = async (page: Page): Promise<number> => {
+    await page.waitForTimeout(700);
+    return bodyText(page).evaluate((el) => el.firstElementChild!.getBoundingClientRect().top);
+  };
+
+  // 7 و11 أطول العناوين، و67 باب من 13 مسألة. المسائل ذات الملحوظة (62 و70 و72 و75 و87) مستثناة عمدًا
+  for (const id of [1, 5, 7, 11, 67]) {
+    test(`المسألة ${id}: أول سطر في أعلى 400 بكسل والمتن مفتوح كاملًا`, async ({ page }) => {
+      await openLesson(page, id);
+      expect(await firstLineTop(page)).toBeLessThanOrEqual(400);
+      const clipped = await bodyText(page).evaluate((el) => {
+        const last = el.lastElementChild!.getBoundingClientRect().bottom;
+        for (let box = el.parentElement; box && box !== document.body; box = box.parentElement) {
+          if (getComputedStyle(box).overflowY !== 'visible' && box.getBoundingClientRect().bottom < last - 1) return true;
+        }
+        return false;
+      });
+      expect(clipped).toBe(false);
+    });
+  }
+
+  test('تلميح حجم الخط في أول زيارة أسفل الشاشة ولا يدفع النص', async ({ page }) => {
+    await openLesson(page, 5);
+    const without = await firstLineTop(page);
+    await page.evaluate(() => localStorage.removeItem('fqh_reading_font_hint_seen'));
+    await page.reload();
+    const hint = page.getByText('لتكبير الخط', { exact: false });
+    await expect(hint).toBeVisible({ timeout: 30_000 });
+    expect(Math.abs(await firstLineTop(page) - without)).toBeLessThanOrEqual(1);
+    expect((await hint.boundingBox())!.y).toBeGreaterThan(370);
+  });
+
+  test('الجرس والمظهر يختفيان أثناء القراءة ويعودان بعدها', async ({ page }) => {
+    await openLesson(page, 5);
+    const bell = page.getByRole('button', { name: 'فتح الإشعارات' });
+    await expect(bell).toBeHidden();
+    await page.getByRole('button', { name: 'العودة لفهرس المسائل' }).click();
+    await expect(bell).toBeVisible();
+  });
+
+  test('أهداف اللمس: 40 بكسل للأزرار و32 لنقاط الباب', async ({ page }) => {
+    const sizes = (target: Locator) => target.evaluateAll((list) => list.filter((el) => el.getClientRects().length > 0).map((el) => {
+      const { width, height } = el.getBoundingClientRect();
+      return { name: el.getAttribute('aria-label') ?? el.textContent!.trim(), smallest: Math.min(width, height) };
+    }));
+    await openLesson(page, 1);
+    const buttons = [
+      ...await sizes(toolbar(page).locator('button:not([role="tab"])')),
+      ...await sizes(page.getByRole('button', { name: /الشرح \(الترويسة\)|عرض الشرح كاملًا|أتممت، والتالية|طباعة الباب كاملاً/ })),
+    ];
+    expect(buttons.map((button) => button.name)).toEqual([
+      'العودة لفهرس المسائل', 'شجرة الفقه', 'تصغير الخط', 'تكبير الخط', 'حفظ في المفضلة',
+      'توسيع الشرح (الترويسة)', 'أتممت، والتالية', 'طباعة الباب كاملاً',
+    ]);
+    expect(buttons.filter((button) => button.smallest < 40)).toEqual([]);
+
+    await openLesson(page, 67);
+    const dots = await sizes(toolbar(page).getByRole('tab'));
+    expect(dots).toHaveLength(13);
+    expect(dots.filter((dot) => dot.smallest < 32)).toEqual([]);
+  });
+
+  test('باب طويل: المسألة الحالية ظاهرة بين النقاط، وتمرير النقاط لا يقلّب المسألة، والضغط ينقل', async ({ page }) => {
+    await openLesson(page, 79);
+    const dots = toolbar(page).getByRole('tab');
+    await expect(dots.and(page.locator('[aria-selected="true"]'))).toBeInViewport({ ratio: 0.9 });
+    const url = page.url();
+    await swipeFrom(page, toolbar(page).getByRole('tablist'), 120);
+    await page.waitForTimeout(500);
+    expect(page.url()).toBe(url);
+    const target = dots.and(page.locator('[aria-selected="false"]')).last();
+    await target.click();
+    await expect(page).not.toHaveURL(url);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  });
+
+  test('«أتممت، والتالية» تعلّم المسألة وتنقل إلى التالية من أولها', async ({ page }) => {
+    await openLesson(page, 5);
+    await page.getByRole('button', { name: 'أتممت، والتالية' }).click();
+    await expect(page).toHaveURL(/#\/lesson\/6$/);
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+    expect(await page.evaluate(() => localStorage.getItem('guest_readLessons'))).toContain('5');
+    await page.goBack();
+    await expect(page.getByRole('button', { name: 'إلغاء التعليم كمقروءة' })).toBeVisible();
+  });
+
+  test('شريط العنوان المثبت لا يبقى ظاهرًا في أول المسألة التالية', async ({ page }) => {
+    await openLesson(page, 5);
+    await page.getByRole('button', { name: /الانتقال إلى المسألة التالية/ }).click();
+    await expect(page).toHaveURL(/#\/lesson\/6$/);
+    await page.waitForTimeout(900);
+    await expect(toolbar(page)).not.toHaveClass(/is-scrolled/);
+    await page.evaluate(() => window.scrollTo(0, 600));
+    await expect(toolbar(page)).toHaveClass(/is-scrolled/);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await expect(toolbar(page)).not.toHaveClass(/is-scrolled/);
+  });
+});

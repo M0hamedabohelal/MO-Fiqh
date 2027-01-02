@@ -16,6 +16,9 @@ describe('ReadingBottomNav Component', () => {
     canGoNext: true,
     onPrev: vi.fn(),
     onNext: vi.fn(),
+    isRead: false,
+    onToggleRead: vi.fn(),
+    onPrintChapter: vi.fn(),
   };
 
   it('يعرض رقم المسألة وإجمالي المسائل ورقم الصفحة بشكل سليم ومنفصل', () => {
@@ -83,5 +86,39 @@ describe('ReadingBottomNav Component', () => {
 
     expect(screen.getByText('المسألة الخامسة: الماء الطهور')).toBeTruthy();
     expect(screen.getByText('المسألة السابعة: حكم الماء النجس')).toBeTruthy();
+  });
+
+  it('«أتممت، والتالية» تعلّم المسألة ثم تنتقل', () => {
+    const onToggleRead = vi.fn();
+    const onNext = vi.fn();
+    render(<ReadingBottomNav {...baseProps} onToggleRead={onToggleRead} onNext={onNext} />);
+    fireEvent.click(screen.getByRole('button', { name: 'أتممت، والتالية' }));
+    expect(onToggleRead).toHaveBeenCalledTimes(1);
+    expect(onNext).toHaveBeenCalledTimes(1);
+  });
+
+  it('المسألة الأخيرة تُعلَّم بلا انتقال', () => {
+    const onToggleRead = vi.fn();
+    const onNext = vi.fn();
+    render(<ReadingBottomNav {...baseProps} canGoNext={false} onToggleRead={onToggleRead} onNext={onNext} />);
+    fireEvent.click(screen.getByRole('button', { name: 'أتممت المسألة' }));
+    expect(onToggleRead).toHaveBeenCalledTimes(1);
+    expect(onNext).not.toHaveBeenCalled();
+  });
+
+  it('المسألة المقروءة تعرض الإلغاء ولا تنقل القارئ', () => {
+    const onToggleRead = vi.fn();
+    const onNext = vi.fn();
+    render(<ReadingBottomNav {...baseProps} isRead onToggleRead={onToggleRead} onNext={onNext} />);
+    fireEvent.click(screen.getByRole('button', { name: 'إلغاء التعليم كمقروءة' }));
+    expect(onToggleRead).toHaveBeenCalledTimes(1);
+    expect(onNext).not.toHaveBeenCalled();
+  });
+
+  it('زر الطباعة يطبع الباب', () => {
+    const onPrintChapter = vi.fn();
+    render(<ReadingBottomNav {...baseProps} onPrintChapter={onPrintChapter} />);
+    fireEvent.click(screen.getByRole('button', { name: 'طباعة الباب كاملاً' }));
+    expect(onPrintChapter).toHaveBeenCalledTimes(1);
   });
 });

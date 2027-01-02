@@ -128,14 +128,12 @@ html {
 /* تغيير الثيم بسلاسة — مخصص للحاويات والبطاقات والعناصر الرئيسية بدل المحدد الشامل * لتفادي أي بطء أو تجميد لإطارات الرندرة على الهواتف */
 body,
 .custom-card,
-.topbar,
 .sidebar-container,
 .mobile-bottom-nav,
 .btn,
 .list-btn,
 .reading-header-toolbar,
 .reading-bottom-nav,
-.reading-top-nav,
 .badge,
 .form-control,
 .nav-item {
@@ -373,7 +371,6 @@ button,
 .floating-toc-btn,
 .reading-toolbar-btn,
 .reading-back-btn,
-.reading-read-btn,
 .badge {
   transition:
     transform 0.15s ease-out,
@@ -398,7 +395,6 @@ button:active:not(:disabled),
 .floating-toc-btn:active,
 .reading-toolbar-btn:active,
 .reading-back-btn:active,
-.reading-read-btn:active,
 .mobile-bottom-nav .nav-item:active {
   transform: scale(0.98);
   opacity: 0.9;
@@ -546,82 +542,6 @@ button:active:not(:disabled),
   color: #ffffff !important;
 }
 
-/* ─── زر إتمام المسألة (خلصتها؟ / أتممتها) عبر الثيمات الثلاثة ─── */
-.reading-read-btn {
-  border-radius: 10px;
-  font-weight: 700;
-  transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
-  min-height: 38px;
-  border: 1px solid var(--border-color);
-  background-color: var(--badge-bg);
-  color: var(--primary-color);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.reading-read-btn:hover {
-  transform: translateY(-1px);
-  border-color: var(--accent-color);
-  color: var(--primary-color);
-}
-
-/* 1. الوضع الافتراضي / الفاتح (Light Theme) */
-.reading-read-btn.is-read {
-  background-color: #2e7d32 !important;
-  border-color: #1b5e20 !important;
-  color: #ffffff !important;
-  box-shadow: 0 2px 8px rgba(46, 125, 50, 0.35) !important;
-}
-.reading-read-btn.is-read:hover {
-  background-color: #256628 !important;
-  border-color: #1b5e20 !important;
-  color: #ffffff !important;
-}
-
-/* 2. الوضع الداكن (Dark Theme) */
-[data-theme="dark"] .reading-read-btn {
-  background-color: var(--badge-bg);
-  border-color: var(--border-color);
-  color: var(--primary-color);
-}
-[data-theme="dark"] .reading-read-btn:hover {
-  background-color: rgba(92, 192, 181, 0.15);
-  color: #ffffff;
-}
-[data-theme="dark"] .reading-read-btn.is-read {
-  background-color: #1b4d27 !important;
-  border-color: #4caf50 !important;
-  color: #e8f5e9 !important;
-  box-shadow: 0 2px 10px rgba(76, 175, 80, 0.35) !important;
-}
-[data-theme="dark"] .reading-read-btn.is-read:hover {
-  background-color: #235f31 !important;
-  border-color: #66bb6a !important;
-  color: #ffffff !important;
-}
-
-/* 3. الوضع الصحراوي / سيبيا (Sepia Theme) */
-[data-theme="sepia"] .reading-read-btn {
-  background-color: var(--badge-bg);
-  border-color: var(--border-color);
-  color: var(--primary-color);
-}
-[data-theme="sepia"] .reading-read-btn:hover {
-  background-color: rgba(91, 58, 41, 0.12);
-  color: var(--primary-color);
-}
-[data-theme="sepia"] .reading-read-btn.is-read {
-  background-color: #2e5b32 !important;
-  border-color: #437a3c !important;
-  color: #f1f8e9 !important;
-  box-shadow: 0 2px 8px rgba(46, 91, 50, 0.3) !important;
-}
-[data-theme="sepia"] .reading-read-btn.is-read:hover {
-  background-color: #24491f !important;
-  border-color: #437a3c !important;
-  color: #ffffff !important;
-}
 [data-theme="dark"] .floating-toc-btn {
   color: var(--primary-color) !important;
   background-color: var(--card-bg) !important;
@@ -679,13 +599,20 @@ button:active:not(:disabled),
   border-radius: 8px;
 }
 .reading-font-hint {
+  position: fixed;
+  inset-inline: 12px;
+  bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+  max-width: 440px;
+  margin-inline: auto;
   display: flex;
   align-items: center;
   gap: 8px;
   color: var(--text-main);
-  background: var(--badge-bg);
-  padding: 4px 8px;
-  border-radius: 8px;
+  background: var(--card-bg);
+  border: 1px solid var(--accent-color);
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.24);
+  padding: 8px 12px;
+  border-radius: 12px;
   font-size: 0.85rem;
 }
 .reading-font-hint p { margin: 0; }
@@ -809,7 +736,6 @@ button:active:not(:disabled),
   .sidebar-container,
   .glossary-tooltip-popup,
   .mobile-bottom-nav,
-  .topbar,
   button,
   .btn,
   iframe,
@@ -1070,6 +996,24 @@ button:active:not(:disabled),
   font-weight: 600;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
   white-space: nowrap;
+}
+
+.reading-done-btn.btn {
+  flex: 1 1 auto;
+  min-height: 48px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 12px;
+  font-weight: 700;
+  color: var(--text-on-primary);
+  background: var(--primary-color);
+}
+
+.reading-done-btn.btn.is-read {
+  color: var(--tone-success-text);
+  background: var(--tone-success-bg);
 }
 
 .reading-bottom-nav-buttons {
@@ -1450,34 +1394,16 @@ button:active:not(:disabled),
   max-width: 100%;
 }
 
-.reading-header-toolbar .reading-back-btn,
-.reading-header-toolbar .reading-toolbar-btn,
-.reading-header-toolbar .reading-read-btn {
-  font-size: 0.84rem !important;
-  white-space: nowrap;
+.reading-header-toolbar button:not([role="tab"]) {
+  min-width: 40px;
+  min-height: 40px;
   flex-shrink: 0;
-  padding: 0.35rem 0.65rem !important;
-}
-
-@media (min-width: 992px) {
-  .reading-header-toolbar .reading-back-btn,
-  .reading-header-toolbar .reading-toolbar-btn,
-  .reading-header-toolbar .reading-read-btn {
-    padding: 0.35rem 0.8rem !important;
-  }
+  justify-content: center;
 }
 
 .reading-header-toolbar .font-size-ctrl-box {
   flex-shrink: 0;
   white-space: nowrap;
-}
-
-.reading-header-toolbar .font-size-ctrl-box button {
-  font-size: 0.82rem !important;
-}
-
-.reading-header-toolbar .bookmark-btn {
-  flex-shrink: 0;
 }
 
 .reading-header-toolbar.is-scrolled {
@@ -1486,9 +1412,33 @@ button:active:not(:disabled),
   border-color: var(--accent-color);
 }
 
+/* صف واحد يتبادله النقاط وعنوان المسألة، فلا يتغير ارتفاع الشريط عند التمرير */
+.reading-toolbar-row {
+  display: grid;
+  margin-top: 4px;
+}
+
+.reading-toolbar-row > * {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+
+.reading-sticky-title-band {
+  min-height: 32px;
+  cursor: pointer;
+  user-select: none;
+  transition: opacity 0.25s ease;
+}
+
+.reading-sticky-title-band::before,
+.reading-sticky-title-band::after {
+  content: "۞";
+  color: var(--accent-color);
+}
+
 .reading-sticky-title {
-  font-family: var(--font-heading);
-  letter-spacing: -0.01em;
+  font: 700 0.95rem var(--font-heading);
+  color: var(--primary-color);
 }
 
 /* شارات نوع محتوى المسألة (فيديو / صوت / مفضلة / ملاحظة / تنبيه) */
@@ -1594,129 +1544,6 @@ button:active:not(:disabled),
   transform: translateY(-1px);
 }
 
-/* ==================== شريط التنقل العلوي بين المسائل ==================== */
-.reading-top-nav {
-  width: 100%;
-  max-width: 900px;
-  margin: 0.35rem auto 1rem auto;
-  padding: 0.45rem 0.75rem;
-  border-radius: 14px;
-  background-color: var(--card-bg);
-  border: 1px solid var(--border-color);
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.04);
-  transition: border-color 0.25s ease, box-shadow 0.25s ease;
-  box-sizing: border-box;
-  overflow: hidden;
-}
-
-[data-theme="dark"] .reading-top-nav {
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.25);
-}
-
-.reading-top-nav .nav-top-btn {
-  background-color: var(--badge-bg);
-  border: 1px solid var(--border-color);
-  color: var(--primary-color);
-  border-radius: 10px;
-  padding: 0.45rem 0.85rem;
-  min-height: 42px;
-  min-width: 0;
-  flex-shrink: 1;
-  font-weight: 600;
-  font-size: 0.9rem;
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
-}
-
-.reading-top-nav .nav-top-btn svg {
-  color: inherit;
-  transition: transform 0.2s ease;
-}
-
-.reading-top-nav .nav-top-btn .nav-top-label {
-  font-weight: 700;
-  color: var(--primary-color);
-  line-height: 1.25;
-  transition: color 0.2s ease;
-}
-
-.reading-top-nav .nav-top-btn .nav-top-preview {
-  font-size: 0.74rem;
-  max-width: 180px;
-  color: var(--text-muted);
-  font-family: var(--font-heading);
-  line-height: 1.3;
-  margin-top: 2px;
-  display: block;
-  transition: color 0.2s ease, opacity 0.2s ease;
-}
-
-/* التحويم والتركيز المتناسق مع جميع الثيمات */
-.reading-top-nav .nav-top-btn:hover:not(:disabled),
-.reading-top-nav .nav-top-btn:active:not(:disabled) {
-  background-color: var(--primary-color) !important;
-  border-color: var(--primary-color) !important;
-  color: var(--text-on-primary) !important;
-  box-shadow: 0 4px 14px color-mix(in srgb, var(--primary-color) 30%, transparent);
-  transform: translateY(-1px);
-}
-
-/* حالة التركيز تستخدم نفس زوج الألوان المقروء في hover/active، مع إبقاء
-   حلقة التركيز الواضحة الخاصة بزرار keyboard focus في الأسفل. */
-.reading-top-nav .nav-top-btn:focus-visible:not(:disabled) {
-  background-color: var(--primary-color) !important;
-  border-color: var(--primary-color) !important;
-  color: var(--text-on-primary) !important;
-  box-shadow: 0 0 0 3px var(--card-bg), 0 0 0 6px var(--accent-color) !important;
-}
-
-.reading-top-nav .nav-top-btn:hover:not(:disabled) .nav-top-label,
-.reading-top-nav .nav-top-btn:active:not(:disabled) .nav-top-label,
-.reading-top-nav .nav-top-btn:focus-visible .nav-top-label {
-  color: var(--text-on-primary) !important;
-}
-
-.reading-top-nav .nav-top-btn:hover:not(:disabled) .nav-top-preview,
-.reading-top-nav .nav-top-btn:active:not(:disabled) .nav-top-preview,
-.reading-top-nav .nav-top-btn:focus-visible .nav-top-preview {
-  color: var(--text-on-primary) !important;
-  opacity: 1 !important;
-}
-
-.reading-top-nav .nav-top-btn:hover:not(:disabled) svg,
-.reading-top-nav .nav-top-btn:active:not(:disabled) svg,
-.reading-top-nav .nav-top-btn:focus-visible svg {
-  color: var(--text-on-primary) !important;
-}
-
-.reading-top-nav .nav-top-btn:disabled {
-  opacity: 0.35;
-  cursor: not-allowed;
-  pointer-events: none;
-  border-color: var(--border-color);
-}
-
-.reading-top-nav-counter {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.reading-top-nav-counter .badge-pill-counter {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  padding: 0.35rem 0.85rem;
-  background-color: var(--badge-bg);
-  border: 1px solid var(--border-color);
-  border-radius: 999px;
-  color: var(--text-main);
-  font-size: 0.84rem;
-  font-weight: 600;
-  white-space: nowrap;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
-}
-
 /* تجربة القراءة على الهاتف: مساحة لمس مريحة وملاحة متناسقة تمنع أي تمرير أفقي */
 .reading-container {
   width: 100%;
@@ -1732,18 +1559,10 @@ button:active:not(:disabled),
     top: 0.35rem;
     top: calc(0.35rem + env(safe-area-inset-top, 0px));
     padding: 0.35rem 0.6rem;
-    margin-bottom: 1rem;
+    margin-block: 0 0.6rem;
     border-radius: 14px;
     max-width: 100%;
     box-sizing: border-box;
-  }
-
-  .reading-actions > button,
-  .reading-actions .bookmark-btn,
-  .reading-actions [role="group"] button {
-    min-width: 36px;
-    min-height: 36px;
-    justify-content: center;
   }
 
   .reading-actions {
@@ -1760,23 +1579,6 @@ button:active:not(:disabled),
     padding: 0.3rem 0.6rem;
     font-size: 0.8rem;
     justify-content: center;
-  }
-
-  .reading-top-nav {
-    padding: 0.35rem 0.5rem;
-    gap: 0.35rem;
-  }
-
-  .reading-top-nav .nav-top-btn {
-    min-height: 38px;
-    padding: 0.35rem 0.6rem;
-    font-size: 0.84rem;
-    min-width: 0;
-  }
-
-  .reading-top-nav-counter .badge-pill-counter {
-    padding: 0.3rem 0.65rem;
-    font-size: 0.8rem;
   }
 
   .reading-bottom-nav {
@@ -1825,8 +1627,7 @@ button:active:not(:disabled),
   }
 
   .reading-bottom-nav-buttons .nav-lesson-btn:focus-visible,
-  .reading-actions button:focus-visible,
-  .reading-top-nav .nav-top-btn:focus-visible {
+  .reading-actions button:focus-visible {
     outline: 3px solid var(--accent-color) !important;
     outline-offset: 2px;
   }
@@ -1847,43 +1648,6 @@ button:active:not(:disabled),
 
   .reading-actions {
     gap: 0.2rem;
-  }
-
-  .reading-actions .reading-toolbar-btn,
-  .reading-actions .reading-read-btn,
-  .reading-actions .bookmark-btn,
-  .reading-header-toolbar .reading-back-btn {
-    min-width: 32px !important;
-    min-height: 32px !important;
-    height: 32px !important;
-    padding: 0.2rem 0.35rem !important;
-  }
-
-  .reading-actions .font-size-ctrl-box {
-    min-height: 32px !important;
-    padding: 1px 3px !important;
-  }
-
-  .reading-actions .font-size-ctrl-box button {
-    min-width: 20px !important;
-    padding: 0 2px !important;
-    font-size: 0.76rem !important;
-  }
-
-  .reading-top-nav {
-    padding: 0.25rem 0.35rem;
-    gap: 0.25rem;
-  }
-
-  .reading-top-nav .nav-top-btn {
-    min-height: 34px;
-    padding: 0.25rem 0.4rem;
-    font-size: 0.78rem;
-  }
-
-  .reading-top-nav-counter .badge-pill-counter {
-    padding: 0.25rem 0.45rem;
-    font-size: 0.74rem;
   }
 
   .reading-bottom-nav {
@@ -2545,16 +2309,9 @@ button:active:not(:disabled),
 }
 
 /* ==================== نقاط التنقل السريع بين مسائل الفصل (Chapter Pager Dots) ==================== */
+/* النقطة 7 بكسل، ومساحة الضغط حولها 32. الباب الطويل يُمرَّر أفقيًا بلا شريط ظاهر */
 .chapter-pager-dots {
   display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  padding: 3px 8px;
-  background-color: var(--badge-bg);
-  border: 1px solid var(--border-color);
-  border-radius: 999px;
-  max-width: 90vw;
   overflow-x: auto;
   scrollbar-width: none;
 }
@@ -2564,33 +2321,40 @@ button:active:not(:disabled),
 }
 
 .chapter-dot {
+  display: grid;
+  place-items: center;
+  flex: 0 0 32px;
+  height: 32px;
   padding: 0;
   border: none;
-  background: color-mix(in srgb, var(--text-muted) 38%, transparent);
+  background: none;
+}
+
+/* هامش تلقائي يوسّط الباب القصير، ولا يقصّ أول الباب الطويل */
+.chapter-dot:first-child { margin-inline-start: auto; }
+.chapter-dot:last-child { margin-inline-end: auto; }
+
+.chapter-dot::before {
+  content: "";
   width: 7px;
   height: 7px;
-  border-radius: 50%;
-  cursor: pointer;
-  transition: all 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
-  outline: none;
-  flex-shrink: 0;
-}
-
-.chapter-dot:hover {
-  background: var(--accent-color);
-  transform: scale(1.3);
-}
-
-.chapter-dot.active {
-  width: 20px;
-  height: 7px;
   border-radius: 4px;
-  background: var(--accent-color);
-  box-shadow: 0 0 8px rgba(212, 163, 89, 0.45);
+  background: color-mix(in srgb, var(--text-muted) 38%, transparent);
 }
 
-.chapter-dot.is-read:not(.active) {
+.chapter-dot.is-read::before {
   background: color-mix(in srgb, var(--primary-color) 65%, transparent);
+}
+
+.chapter-dot.active::before {
+  width: 20px;
+  background: var(--accent-color);
+}
+
+.chapter-dot:focus-visible {
+  outline: 2px solid var(--accent-color);
+  outline-offset: -2px;
+  border-radius: 8px;
 }
 
 

@@ -6,9 +6,6 @@ import { ReadingHeaderBar } from './ReadingHeaderBar';
 describe('ReadingHeaderBar Component', () => {
   const defaultProps = {
     onBackToIndex: vi.fn(),
-    isRead: false,
-    onToggleRead: vi.fn(),
-    onPrintChapter: vi.fn(),
     fontSize: 18,
     setFontSize: vi.fn(),
     isBookmarked: false,
@@ -59,17 +56,15 @@ describe('ReadingHeaderBar Component', () => {
     expect(window.scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' });
   });
 
-  it('أزرار التفاعل (الرجوع، التكبير/التصغير، المفضلة، الإتمام) تعمل كما هو متوقع', () => {
+  it('أزرار التفاعل (الرجوع، المفضلة) تعمل كما هو متوقع', () => {
     const onBack = vi.fn();
     const onToggleBookmark = vi.fn();
-    const onToggleRead = vi.fn();
 
     render(
       <ReadingHeaderBar
         {...defaultProps}
         onBackToIndex={onBack}
         onToggleBookmark={onToggleBookmark}
-        onToggleRead={onToggleRead}
       />
     );
 
@@ -78,23 +73,13 @@ describe('ReadingHeaderBar Component', () => {
 
     fireEvent.click(screen.getByLabelText('حفظ في المفضلة'));
     expect(onToggleBookmark).toHaveBeenCalled();
-
-    fireEvent.click(screen.getByLabelText('تعليم المسألة كمقروءة'));
-    expect(onToggleRead).toHaveBeenCalled();
   });
 
-  it('يُظهر حالة إتمام المسألة بوضوح عند تفعيل isRead = true', () => {
-    const onToggleRead = vi.fn();
-    render(<ReadingHeaderBar {...defaultProps} isRead={true} onToggleRead={onToggleRead} />);
-
-    const readBtn = screen.getByLabelText('إلغاء التعليم كمقروءة');
-    expect(readBtn).toBeTruthy();
-    expect(readBtn.classList.contains('is-read')).toBe(true);
-    expect(readBtn.getAttribute('aria-pressed')).toBe('true');
-    expect(screen.getByText('أتممتها')).toBeTruthy();
-
-    fireEvent.click(readBtn);
-    expect(onToggleRead).toHaveBeenCalled();
+  it('نقاط الباب في أول المسألة، ويحل عنوانها محلها بعد التمرير', () => {
+    const { rerender } = render(<ReadingHeaderBar {...defaultProps}><button type="button">نقطة</button></ReadingHeaderBar>);
+    expect(screen.getByRole('button', { name: 'نقطة' })).toBeTruthy();
+    rerender(<ReadingHeaderBar {...defaultProps} isScrolled><button type="button">نقطة</button></ReadingHeaderBar>);
+    expect(screen.queryByRole('button', { name: 'نقطة' })).toBeNull();
   });
 
   it('shows the font hint once and persists dismissal across mounts', () => {

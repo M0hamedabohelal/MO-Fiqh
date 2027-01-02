@@ -390,12 +390,6 @@
   }
 }
 
-/* ==================== زر البحث العائم للفون ==================== */
-/* تم دمج البحث مباشرة داخل شريط التنقل السفلي للهاتف كوجهة أساسية لمنع حجب النص */
-.mobile-search-fab {
-  display: none !important;
-}
-
 /* ==================== تبسيط التوب بار على الفون (صف واحد مدمج) ==================== */
 @media (max-width: 480px) {
   .topbar-row {
@@ -1130,7 +1124,6 @@
 
 
 /* ==================== عرض الفوائد المقتبسة بالبطاقات العريضة (أفقي) وتصنيف الألوان ==================== */
-.highlights-masonry,
 .highlights-list {
   display: flex;
   flex-direction: column;
@@ -1216,16 +1209,4 @@
 .highlight-card-purple {
   border-right: 5px solid #8e44ad !important;
   background: linear-gradient(to left, rgba(142, 68, 173, 0.06), transparent 28%), var(--card-bg) !important;
-}
-
-/* شريط تصنيف الفوائد */
-.highlight-filter-pills {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  overflow-x: auto;
-  padding-bottom: 6px;
-}
-.highlight-filter-pills::-webkit-scrollbar {
-  height: 4px;
 }

@@ -127,7 +127,7 @@ const AppLayout = () => {
         />
       </header>
 
-      <main id="main" tabIndex={-1} className="container mt-4" style={{ maxWidth: '850px' }}>
+      <main id="main" tabIndex={-1} className={`container ${currentView === 'reading' ? 'mt-md-4' : 'mt-4'}`} style={{ maxWidth: '850px' }}>
         {/* عنوان الصفحة الدلالي: الشاشات تستخدم h3/h4 للتنسيق، فبدون h1 يفقد
             الزحّاف وقارئ الشاشة عنوان الصفحة الرئيسي. مخفي بصريًا بلا أي أثر على التصميم. */}
         <h1 className="visually-hidden">{viewTitle}</h1>
