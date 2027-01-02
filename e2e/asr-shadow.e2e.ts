@@ -66,6 +66,8 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
 test('سحب الشمس بالإصبع يصل إلى الغروب، والمسألة لا تتقلب', async ({ page }) => {
   await page.goto('/#/lesson/63');
   await expect(slider(page)).toBeVisible({ timeout: 30_000 });
+  // شاشة البداية تغطي الصفحة حتى يكتمل التحقق من الحساب، فتبتلع السحب إن سبقها
+  await expect(page.locator('[style*="--z-splash"]')).toHaveCount(0, { timeout: 30_000 });
   await page.waitForTimeout(600);
   // في وسط الشاشة: شريط التنقل السفلي الثابت يغطي أسفلها
   await slider(page).evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
