@@ -32,7 +32,7 @@ import { ReadingBottomNav } from './Reading/ReadingBottomNav';
 import { StopRibbon } from './Reading/StopRibbon';
 import { useTextSelection } from './Reading/useTextSelection';
 import { useLessonPreheat } from './Reading/useLessonPreheat';
-import { useLastRead, useReadingSwipe } from '../../features/reading';
+import { resumesInExplanation, useLastRead, useReadingSwipe } from '../../features/reading';
 import { useCloseWatcher } from '../../hooks/useCloseWatcher';
 
 // تقسيم المكوّنات الإضافية والتحميل المؤجل لتخفيف حزمة شاشة القراءة الأساسية
@@ -340,7 +340,7 @@ const ReadingView = () => {
           <ArabesqueDivider />
 
           {(lesson.sheikhExplanation || '').trim() && (
-            <ExplanationCard explanation={lesson.sheikhExplanation || ''} searchQuery={searchQuery} glossary={glossary} />
+            <ExplanationCard explanation={lesson.sheikhExplanation || ''} searchQuery={searchQuery} glossary={glossary} startExpanded={resumesInExplanation(lessonId)} />
           )}
           
           {(() => {

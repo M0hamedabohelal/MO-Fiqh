@@ -16,11 +16,31 @@ function visibleParagraph(): number | null {
   return index === -1 ? list.length - 1 : index;
 }
 
-/** يمرّر إلى الفقرة، أو أقرب فقرة موجودة إن قصر النص، ويدل العين عليها مرة واحدة */
-function goToParagraph(index: number): void {
-  const list = paragraphs();
+/** فقرة الشرح التي يقرؤها من تجاوز المتن إليه. من تجاوز الشرح كله يُحسب عند آخر فقرة ظهرت منه */
+function visibleExplanation(): number | undefined {
+  const line = toolbarBottom() + GAP;
+  const container = document.querySelector('[data-reading-explanation]');
+  if (!container || paragraphs().some((el) => el.getBoundingClientRect().bottom > line)) return undefined;
+  // الشرح المطوي يقص ما بعد إطاره: لا يُحسب مقروءًا
+  const end = Math.min(container.parentElement!.getBoundingClientRect().bottom, window.innerHeight);
+  const shown = [...container.children].map((el) => el.getBoundingClientRect()).filter((box) => box.top < end);
+  if (shown.length === 0) return undefined;
+  const index = shown.findIndex((box) => Math.min(box.bottom, end) > line);
+  return index === -1 ? shown.length - 1 : index;
+}
+
+/** يمرّر إلى الموضع، أو أقرب فقرة موجودة إن قصر النص، ويدل العين عليه مرة واحدة */
+function goTo({ paragraph, explanation }: { paragraph: number; explanation?: number }): void {
+  const explained = explanation === undefined ? [] : [...(document.querySelector('[data-reading-explanation]')?.children ?? [])] as HTMLElement[];
+  const inExplanation = explained.length > 0;
+  const list = inExplanation ? explained : paragraphs();
+  const index = inExplanation ? explanation! : paragraph;
   const target = list[Math.min(index, list.length - 1)];
-  if (!target || index === 0) return;
+  if (!target || (!inExplanation && index === 0)) return;
+
+  // البطاقة خارج الشاشة بارتفاع تقديري (content-visibility)، فقد لا تكفي الصفحة للتمرير إلى فقرتها
+  const card = target.closest<HTMLElement>('.explanation-card');
+  if (card) card.style.contentVisibility = 'visible';
 
   // الموضع من التخطيط لا من الرسم: البطاقة تدخل بتصغير خفيف يزحزح getBoundingClientRect
   let top = 0;
@@ -50,15 +70,16 @@ interface UseLastReadOptions {
 export function useLastRead({ owner, lessonId, title, isActive }: UseLastReadOptions): void {
   useEffect(() => {
     if (!lessonId || !isActive) return undefined;
-    const save = (paragraph: number): void => saveLastRead(owner, { lessonId, title, paragraph, at: Date.now() });
+    const save = (paragraph: number, explanation?: number): void => saveLastRead(owner, { lessonId, title, paragraph, explanation, at: Date.now() });
     const saved = loadLastRead(owner);
-    save(saved?.lessonId === lessonId ? saved.paragraph : 0);
+    if (saved?.lessonId === lessonId) save(saved.paragraph, saved.explanation);
+    else save(0);
 
     let timer: ReturnType<typeof setTimeout> | undefined;
     const saveVisible = (): void => {
       clearTimeout(timer);
       const paragraph = visibleParagraph();
-      if (paragraph !== null) save(paragraph);
+      if (paragraph !== null) save(paragraph, visibleExplanation());
     };
     const onScroll = (): void => {
       clearTimeout(timer);
@@ -78,8 +99,8 @@ export function useLastRead({ owner, lessonId, title, isActive }: UseLastReadOpt
   useEffect(() => {
     if (!lessonId || !isActive) return undefined;
     const frame = requestAnimationFrame(() => {
-      const paragraph = takeResume(lessonId);
-      if (paragraph !== null) goToParagraph(paragraph);
+      const place = takeResume(lessonId);
+      if (place) goTo(place);
     });
     return () => cancelAnimationFrame(frame);
   }, [lessonId, isActive]);

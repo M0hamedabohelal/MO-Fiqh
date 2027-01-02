@@ -270,7 +270,7 @@ function App() {
   );
   const resumeReading = () => {
     if (!lastRead) return;
-    requestResume(lastRead.lessonId, lastRead.paragraph);
+    requestResume(lastRead.lessonId, lastRead.paragraph, lastRead.explanation);
     openLessonFromHero(lastRead.lessonId);
   };
 

@@ -1,4 +1,4 @@
-// آخر موضع قراءة: المسألة ورقم الفقرة داخل المتن. على الجهاز فقط، بلا أي كتابة سحابية.
+// آخر موضع قراءة: المسألة ورقم الفقرة داخل المتن، أو داخل الشرح لمن تجاوز المتن إليه. على الجهاز فقط، بلا أي كتابة سحابية.
 import { safeGet, safeParse, safeRemove, safeSet } from '../../utils/safeStorage';
 
 export interface LastRead {
@@ -6,6 +6,8 @@ export interface LastRead {
   /** يُحفظ مع الموضع لأن الصفحة الرئيسية تُعرض قبل وصول المسائل */
   title: string;
   paragraph: number;
+  /** فقرة الشرح لمن توقف داخله. غيابها يعني أن القارئ في المتن */
+  explanation?: number;
   at: number;
 }
 
@@ -16,9 +18,10 @@ const storageKey = (owner: Owner): string => `last_read_v1_${owner ?? 'guest'}`;
 
 function read(owner: Owner): LastRead | null {
   const value = safeParse<Partial<LastRead>>(safeGet(storageKey(owner)), {});
-  const { lessonId, title, paragraph, at } = value;
+  const { lessonId, title, paragraph, explanation, at } = value;
   if (typeof lessonId !== 'string' || !/^\d+$/.test(lessonId) || !Number.isInteger(paragraph) || paragraph! < 0) return null;
-  return { lessonId, title: String(title ?? ''), paragraph: paragraph!, at: Number(at) || 0 };
+  const inExplanation = Number.isInteger(explanation) && explanation! >= 0;
+  return { lessonId, title: String(title ?? ''), paragraph: paragraph!, ...(inExplanation && { explanation }), at: Number(at) || 0 };
 }
 
 /** ما قرأه الزائر يرافقه إلى حسابه إن كان الأحدث، كبقية مكتبته */
@@ -33,15 +36,21 @@ export function saveLastRead(owner: Owner, value: LastRead): void {
 }
 
 // طلب «أكمل القراءة» ينتظر هنا حتى تُفتح شاشة المسألة، فلا يمر عبر الموجّه ولا الرابط
-let pendingResume: { lessonId: string; paragraph: number } | null = null;
+type Resume = Pick<LastRead, 'lessonId' | 'paragraph' | 'explanation'>;
+let pendingResume: Resume | null = null;
 
-export function requestResume(lessonId: string, paragraph: number): void {
-  pendingResume = { lessonId, paragraph };
+export function requestResume(lessonId: string, paragraph: number, explanation?: number): void {
+  pendingResume = { lessonId, paragraph, explanation };
 }
 
-/** رقم الفقرة المطلوبة لهذه المسألة، مرة واحدة. فتح مسألة أخرى يلغي الطلب */
-export function takeResume(lessonId: string): number | null {
+/** الشرح الطويل يبدأ مطويًا، فيُفتح من أول رسم لمن سيعود إلى فقرة داخله */
+export function resumesInExplanation(lessonId: string): boolean {
+  return pendingResume?.lessonId === lessonId && pendingResume.explanation !== undefined;
+}
+
+/** الموضع المطلوب لهذه المسألة، مرة واحدة. فتح مسألة أخرى يلغي الطلب */
+export function takeResume(lessonId: string): Resume | null {
   const request = pendingResume;
   pendingResume = null;
-  return request?.lessonId === lessonId ? request.paragraph : null;
+  return request?.lessonId === lessonId ? request : null;
 }

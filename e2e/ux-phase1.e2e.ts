@@ -289,6 +289,79 @@ test.describe('ع١ وح٣: أكمل القراءة', () => {
   });
 });
 
+test.describe('أكمل القراءة من داخل الشرح (explanation)', () => {
+  test.beforeEach(({ context }) => seed(context));
+
+  const explained = (page: Page, index: number): Locator => page.locator('.explanation-card p').nth(index);
+  const underToolbar = (target: Locator): Promise<number> => target.evaluate((el) =>
+    el.getBoundingClientRect().top - document.querySelector('.reading-header-toolbar')!.getBoundingClientRect().bottom);
+  const glowing = (target: Locator): Promise<number> => target.evaluate((el) => el.getAnimations()
+    .filter((animation) => (animation.effect as KeyframeEffect).getKeyframes().some((frame) => 'backgroundColor' in frame)).length);
+  const resumeCard = (page: Page): Locator => page.getByRole('button', { name: /أكمل القراءة/ });
+
+  /** يفتح الشرح المطوي ويتوقف عند فقرته السادسة */
+  async function stopInsideExplanation(page: Page): Promise<void> {
+    await openLesson(page, 3);
+    await page.getByRole('button', { name: /عرض الشرح كاملاً/ }).click();
+    await settleScroll(page, () => explained(page, 5).evaluate((el) => window.scrollTo({ top: window.scrollY + el.getBoundingClientRect().top - 120, behavior: 'instant' })));
+    await page.waitForTimeout(800);
+  }
+
+  test('explanation: من توقف داخل شرح الشيخ يعود إلى فقرته لا إلى آخر المتن', async ({ page }) => {
+    await stopInsideExplanation(page);
+    await page.goto('/#/hero');
+    await page.reload();
+    await resumeCard(page).click({ timeout: 30_000 });
+    await expect(page).toHaveURL(/#\/lesson\/3$/);
+
+    await expect.poll(() => glowing(explained(page, 5))).toBe(1);
+    await expect(explained(page, 5)).toBeInViewport();
+    expect(await underToolbar(explained(page, 5))).toBeGreaterThanOrEqual(0);
+    expect(await underToolbar(explained(page, 5))).toBeLessThan(60);
+    await expect.poll(() => glowing(explained(page, 5))).toBe(0);
+
+    // الاستئناف لا يزحزح الموضع: البطاقة تفتح الفقرة نفسها مرة ثانية
+    await page.waitForTimeout(800);
+    await page.goto('/#/hero');
+    await resumeCard(page).click();
+    await expect.poll(() => glowing(explained(page, 5))).toBe(1);
+  });
+
+  test('explanation: تقليل الحركة يعطي علامة جانبية ثابتة ظاهرة بلا وميض', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await stopInsideExplanation(page);
+    await page.goto('/#/hero');
+    await resumeCard(page).click();
+    await expect.poll(() => explained(page, 5).evaluate((el) => (el as HTMLElement).style.boxShadow)).not.toBe('');
+    expect(await glowing(explained(page, 5))).toBe(0);
+    // العلامة خارج حافة الفقرة: أي إطار يقص ما حوله كان سيخفيها
+    expect(await explained(page, 5).evaluate((el) => {
+      const edge = el.getBoundingClientRect().right + 9;
+      for (let box = el.parentElement; box && !box.classList.contains('explanation-card'); box = box.parentElement) {
+        if (getComputedStyle(box).overflowX !== 'visible' && box.getBoundingClientRect().right < edge) return false;
+      }
+      return true;
+    })).toBe(true);
+  });
+
+  test('explanation: العودة إلى المتن تحفظ موضع المتن، والرابط المباشر يفتح من الأول والشرح مطوي', async ({ page }) => {
+    await stopInsideExplanation(page);
+    await page.goto('/#/books');
+    await expect(noteBox(page)).toHaveCount(0);
+    await openLesson(page, 3);
+    await page.waitForTimeout(800);
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    await expect(page.getByRole('button', { name: /عرض الشرح كاملاً/ })).toBeAttached();
+
+    const text = page.locator('[data-reading-text] > *').nth(1);
+    await settleScroll(page, () => text.evaluate((el) => window.scrollTo({ top: window.scrollY + el.getBoundingClientRect().top - 120, behavior: 'instant' })));
+    await page.waitForTimeout(800);
+    await page.goto('/#/hero');
+    await resumeCard(page).click();
+    await expect.poll(() => glowing(text)).toBe(1);
+  });
+});
+
 test.describe('ع١٥ وع١٦: رسائل الزائر ومكانه بعد الدخول', () => {
   test.beforeEach(({ context }) => seed(context));
 

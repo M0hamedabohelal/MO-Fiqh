@@ -15,6 +15,8 @@ interface ExplanationCardProps {
   explanation: string;
   searchQuery: string;
   glossary?: GlossaryMap;
+  /** يبدأ مفتوحًا لمن يستأنف من فقرة داخله */
+  startExpanded?: boolean;
 }
 
 interface TooltipInfo {
@@ -25,7 +27,7 @@ interface TooltipInfo {
   y: number;
 }
 
-const ExplanationCard = ({ explanation, searchQuery, glossary = defaultGlossary }: ExplanationCardProps) => {
+const ExplanationCard = ({ explanation, searchQuery, glossary = defaultGlossary, startExpanded }: ExplanationCardProps) => {
   const toast = useToast();
   const [copied, setCopied] = useState(false);
 
@@ -48,7 +50,7 @@ const ExplanationCard = ({ explanation, searchQuery, glossary = defaultGlossary 
   }, [explanation, searchQuery]);
 
   // تفاعل المستخدم اليدوي مع الطي والتوسيع
-  const [userExpanded, setUserExpanded] = useState<boolean | null>(null);
+  const [userExpanded, setUserExpanded] = useState<boolean | null>(startExpanded ? true : null);
 
   // الحالة الفعلية المحسوبة:
   // 1. اختيار المستخدم اليدوي له الأولوية إذا وُجد
@@ -274,11 +276,13 @@ const ExplanationCard = ({ explanation, searchQuery, glossary = defaultGlossary 
           className="position-relative"
           style={{
             maxHeight: isExpanded || !readingStats.isCollapsible ? 'none' : '260px',
-            overflow: 'hidden',
+            // المفتوح لا يُقص: علامة الاستئناف تقع خارج حافة الفقرة
+            overflow: isExpanded ? 'visible' : 'hidden',
             transition: 'max-height 0.35s cubic-bezier(0.4, 0, 0.2, 1)',
           }}
         >
           <div
+            data-reading-explanation
             className="mt-3"
             style={{
               textAlign: 'right',
