@@ -9,7 +9,7 @@ import SplashScreen   from './Components/UI/SplashScreen';
 import UpdateBanner   from './Components/UI/UpdateBanner'
 import { InstallPrompt } from './Components/UI/InstallPrompt'
 import GuestLoginPrompt from './Components/UI/GuestLoginPrompt'
-import { requireLogin, executePendingAction } from './utils/guestPrompt';
+import { executePendingAction } from './utils/guestPrompt';
 const LoginModal = lazy(() => import('./Components/Auth/LoginModal'));
 import AppLayout      from './Components/Layout/AppLayout';
 import MiniAudioPlayer from './Components/UI/MiniAudioPlayer';
@@ -102,12 +102,6 @@ function App() {
     }
     return 'dark';
   });
-  // الثيم يُحفظ للجميع محليًا (لا يحتاج حسابًا للعرض)، لكن مزامنته بين الأجهزة
-  // تتطلب حسابًا — لذلك نُطبّقه فورًا ونُظهر تنبيهًا إرشاديًا خفيفًا للزائر.
-  const changeTheme = useCallback((next: 'dark' | 'sepia' | 'light') => {
-    setTheme(next);
-    if (!user?.uid) { requireLogin({ action: 'الثيم' }); }
-  }, [user?.uid]);
   const [isSearchOpen, setIsSearchOpen]   = useState(false);
   const [isLoginOpen, setIsLoginOpen]     = useState(false);
   useCloseWatcher(isSearchOpen, () => setIsSearchOpen(false));
@@ -157,7 +151,7 @@ function App() {
   // ✅ Onboarding: يظهر مرة واحدة بعد تسجيل الدخول لأول مرة
   const [showOnboarding, setShowOnboarding] = useState(false);
 
-  // بعد اكتمال تسجيل الدخول تماماً أو تبديل الحساب: العودة للشاشة الرئيسية (Hero) وإغلاق النافذة
+  // بعد اكتمال تسجيل الدخول أو تبديل الحساب: إغلاق النافذة ويبقى القارئ في مكانه (ع١٦)
   const isInitialAuthRef = useRef(true);
   const previousUidRef = useRef<string | null>(null);
   useEffect(() => {
@@ -175,12 +169,11 @@ function App() {
     previousUidRef.current = uid;
     if (uid) {
       // مزامنة واجهة مقصودة عند اكتمال تسجيل الدخول/تبديل الحساب (حدث مصادقة خارجي):
-      // إغلاق نافذة الدخول والعودة للهيرو — ليس اشتقاقًا من الحالة بل استجابة لتغيّر المستخدم.
+      // ليست اشتقاقًا من الحالة بل استجابة لتغيّر المستخدم.
       /* eslint-disable-next-line react-hooks/set-state-in-effect */
       setIsLoginOpen(false);
-      setCurrentView('hero');
     }
-  }, [user?.uid, authLoading, setCurrentView]);
+  }, [user?.uid, authLoading]);
 
   // Theme & Font
   useEffect(() => {
@@ -335,13 +328,13 @@ function App() {
   // ─── التوجيه: التصفح مفتوح للجميع (القراءة عامة لأجل SEO)، والحساب للخصائص المحفوظة ───
   useEffect(() => {
     if (authLoading) return;
-    // ✅ Onboarding: بعد تسجيل الدخول نتحقق من أول مرة
-    if (user && shouldShowOnboarding()) {
+    // ✅ Onboarding: بعد الدخول، عند أول وجود على الرئيسية لا فوق مسألة يقرؤها
+    if (user && currentView === 'hero' && shouldShowOnboarding()) {
       // رفض ذاتي: عرض الشرائح يحدث مرة واحدة بعد الدخول — setState داخل التأثير مقصود هنا
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setShowOnboarding(true);
     }
-  }, [user, authLoading]);
+  }, [user, authLoading, currentView]);
 
   // ─── سلسلة المواظبة: منطق مستخرج لخطاف مستقل ───
   useVisitTracking(user, authLoading);
@@ -383,7 +376,7 @@ function App() {
     librarySyncStatus,
     currentView, currentIndex, currentLesson, lessons,
     user, isAdminUser,
-    theme, setTheme: changeTheme, fontSize, setFontSize,
+    theme, setTheme, fontSize, setFontSize,
     cloudStatus, cloudLessonsLoaded, contentSource,
     contentReady,
     isOffline,
@@ -412,7 +405,7 @@ function App() {
     librarySyncStatus,
     currentView, currentIndex, currentLesson, lessons,
     user, isAdminUser,
-    theme, changeTheme, fontSize,
+    theme, fontSize,
     cloudStatus, cloudLessonsLoaded, contentSource, contentReady,
     isOffline,
     glossary, notes, bookmarks, highlights, readLessons,

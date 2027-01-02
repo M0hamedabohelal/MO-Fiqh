@@ -33,8 +33,10 @@ describe('GuestLoginPrompt', () => {
     const pop = container.querySelector('.guest-pop');
     expect(pop).not.toBeNull();
     expect(pop?.getAttribute('data-placement')).toBe('bottom');
-    expect(screen.getByText('يلزم تسجيل الدخول')).toBeDefined();
-    expect(screen.getByText(/سجّل الدخول لحفظ المفضلة ومزامنتها على كل أجهزتك/)).toBeDefined();
+    // ع١٥: الحفظ تم فعلًا، فلا يُقال «يلزم»
+    expect(screen.getByText('حُفظ على جهازك، وسجّل للمزامنة')).toBeDefined();
+    expect(screen.queryByText(/يلزم/)).toBeNull();
+    expect(screen.getByText(/المفضلة.*كل أجهزتك/)).toBeDefined();
   });
 
   it('يعرض الرسالة المخصصة عند تمرير message', () => {

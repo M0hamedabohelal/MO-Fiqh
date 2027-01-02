@@ -23,9 +23,24 @@ async function openLesson(page: Page, id: number): Promise<void> {
   await expect(page.getByText('دراسة وتدبر').filter({ visible: true })).toHaveCount(0);
 }
 
+/**
+ * ينقل الصفحة فورًا وينتظر ثباتها. الموقع يمرّر بنعومة، فلمسة أثناء الحركة تقع على إحداثي قديم،
+ * وتمرير سابق لم ينته قد يزيح الموضع بعد ضبطه.
+ */
+async function settleScroll(page: Page, place: () => Promise<void>): Promise<void> {
+  const settled = async (): Promise<boolean> => {
+    await place();
+    const before = await page.evaluate(() => window.scrollY);
+    await page.waitForTimeout(150);
+    return Math.abs(await page.evaluate(() => window.scrollY) - before) < 1;
+  };
+  await expect.poll(settled).toBe(true);
+}
+const scrollToY = (page: Page, top: number): Promise<void> => settleScroll(page, () => page.evaluate((y) => window.scrollTo({ top: y, behavior: 'instant' }), top));
+
 /** سحب أفقي حقيقي بالإصبع يبدأ من منتصف العنصر */
 async function swipeFrom(page: Page, target: Locator, dx: number): Promise<void> {
-  await target.scrollIntoViewIfNeeded();
+  await settleScroll(page, () => target.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' })));
   const box = (await target.boundingBox())!;
   const x = box.x + box.width / 2 - dx / 2;
   const y = box.y + box.height / 2;
@@ -212,9 +227,9 @@ test.describe('ع١٠ وع١١ وع١٣: أول شاشة للقراءة', () => 
     await expect(page).toHaveURL(/#\/lesson\/6$/);
     await page.waitForTimeout(900);
     await expect(toolbar(page)).not.toHaveClass(/is-scrolled/);
-    await page.evaluate(() => window.scrollTo(0, 600));
+    await scrollToY(page, 600);
     await expect(toolbar(page)).toHaveClass(/is-scrolled/);
-    await page.evaluate(() => window.scrollTo(0, 0));
+    await scrollToY(page, 0);
     await expect(toolbar(page)).not.toHaveClass(/is-scrolled/);
   });
 });
@@ -226,7 +241,7 @@ test.describe('ع١ وح٣: أكمل القراءة', () => {
   const readUntilThird = async (page: Page): Promise<void> => {
     await openLesson(page, 5);
     await page.waitForTimeout(600);
-    await paragraph(page, 2).evaluate((el) => window.scrollTo(0, window.scrollY + el.getBoundingClientRect().top - 120));
+    await paragraph(page, 2).evaluate((el) => window.scrollTo({ top: window.scrollY + el.getBoundingClientRect().top - 120, behavior: 'instant' }));
     await page.waitForTimeout(800);
   };
   const glow = (page: Page): Promise<number> => paragraph(page, 2).evaluate((el) => el.getAnimations()
@@ -272,4 +287,71 @@ test.describe('ع١ وح٣: أكمل القراءة', () => {
     await expect(resumeCard(page)).toContainText('المسألة الخامسة');
     await expect(page.getByRole('button', { name: /متابعة من آخر وقفة/ })).toContainText('آنية الكفار');
   });
+});
+
+test.describe('ع١٥ وع١٦: رسائل الزائر ومكانه بعد الدخول', () => {
+  test.beforeEach(({ context }) => seed(context));
+
+  test('تغيير المظهر لا يطلب تسجيل الدخول، ويبقى بعد إعادة التحميل', async ({ page }) => {
+    await page.goto('/#/books');
+    const themeButton = page.getByRole('button', { name: /تبديل المظهر/ });
+    await expect(themeButton).toBeVisible({ timeout: 30_000 });
+    const before = await page.evaluate(() => document.documentElement.dataset.theme);
+    await themeButton.click();
+    await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).not.toBe(before);
+    await page.waitForTimeout(300);
+    expect(await page.locator('.guest-pop').count()).toBe(0); // فورًا: التنبيه يختفي وحده بعد ثوانٍ فيخدع الانتظار
+    const after = await page.evaluate(() => document.documentElement.dataset.theme);
+    await page.reload();
+    await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).toBe(after);
+  });
+
+  test('حفظ الزائر يقول إنه تم على جهازه', async ({ page }) => {
+    await openLesson(page, 5);
+    await page.getByRole('button', { name: 'حفظ في المفضلة' }).click();
+    await expect(page.locator('.guest-pop')).toContainText('حُفظ على جهازك، وسجّل للمزامنة');
+    await expect(page.locator('.guest-pop')).not.toContainText('يلزم');
+  });
+
+  // خادم دخول وهمي: لا يصل أي طلب إلى مشروع Firebase الحقيقي
+  const UID = 'fakeUidForUxPhase1';
+  async function fakeAuth(context: BrowserContext): Promise<void> {
+    const part = (value: unknown): string => Buffer.from(JSON.stringify(value)).toString('base64url');
+    const now = Math.floor(Date.now() / 1000);
+    const idToken = `${part({ alg: 'none' })}.${part({ sub: UID, user_id: UID, iat: now, exp: now + 3600, auth_time: now })}.x`;
+    const user = { localId: UID, email: 'fake-reader@example.com', providerUserInfo: [{ providerId: 'password', email: 'fake-reader@example.com', rawId: 'fake-reader@example.com' }] };
+    await context.route(/identitytoolkit\.googleapis\.com/, (route) => route.fulfill({
+      contentType: 'application/json',
+      headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' },
+      body: JSON.stringify(route.request().url().includes('accounts:lookup') ? { users: [user] } : { ...user, idToken, refreshToken: 'fake', expiresIn: '3600' }),
+    }));
+  }
+
+  for (const kind of ['إنشاء حساب جديد', 'الدخول بحساب موجود']) {
+    test(`${kind} من داخل مسألة: يبقى القارئ في مكانه بمسودته، والشرائح تنتظر الرئيسية`, async ({ page, context }) => {
+      await fakeAuth(context);
+      await openLesson(page, 5);
+      await noteBox(page).fill('كتبتها قبل التسجيل');
+      await scrollToY(page, 600);
+      await page.getByRole('button', { name: 'حفظ في المفضلة' }).click();
+
+      await page.locator('.guest-pop-btn').click();
+      const dialog = page.getByRole('dialog', { name: /تسجيل الدخول|إنشاء حساب/ });
+      if (kind === 'إنشاء حساب جديد') await dialog.getByRole('button', { name: /أنشئ|إنشاء حساب|سجّل الآن|حساب جديد/ }).click();
+      await dialog.getByLabel('البريد الإلكتروني').fill('fake-reader@example.com');
+      await dialog.getByLabel('كلمة المرور', { exact: true }).fill('fake-password');
+      await dialog.locator('button[type="submit"]').click();
+      await expect(dialog).toHaveCount(0);
+
+      await page.waitForTimeout(1500);
+      expect(page.url()).toMatch(/#\/lesson\/5$/);
+      await expect(noteBox(page)).toHaveValue('كتبتها قبل التسجيل');
+      expect(Math.abs(await page.evaluate(() => window.scrollY) - 600)).toBeLessThan(80);
+      const slides = page.getByRole('dialog', { name: 'أهلاً بك في يَسِّر' });
+      expect(await slides.count()).toBe(0);
+
+      await page.getByRole('button', { name: 'الرئيسة' }).click();
+      await expect(slides).toBeVisible();
+    });
+  }
 });

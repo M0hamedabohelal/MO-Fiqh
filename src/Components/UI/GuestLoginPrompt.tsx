@@ -3,8 +3,8 @@ import { FiLogIn, FiX } from 'react-icons/fi';
 import { onRequireLogin, clearPendingAction } from '../../utils/guestPrompt';
 import type { GuestPromptDetail } from '../../utils/guestPrompt';
 
-// بوب «يلزم تسجيل الدخول» — أسفل الشاشة، بنفس لغة بوب التحديث.
-// يظهر حين يحاول زائر حفظ شيء (مفضلة/فائدة/ملاحظة/علامة وقف)، لا عند القراءة.
+// بوب «حُفظ على جهازك» — أسفل الشاشة، بنفس لغة بوب التحديث.
+// يظهر بعد أن يحفظ زائر شيئًا (مفضلة/فائدة/ملاحظة/علامة وقف)، لا عند القراءة ولا تغيير المظهر.
 const AUTO_HIDE_MS = 6500;
 
 interface Props {
@@ -32,9 +32,9 @@ const GuestLoginPrompt = ({ onOpenLogin }: Props) => {
       </span>
 
       <div className="guest-pop-body">
-        <span className="guest-pop-title">يلزم تسجيل الدخول</span>
+        <span className="guest-pop-title">حُفظ على جهازك، وسجّل للمزامنة</span>
         <span className="guest-pop-sub">
-          {detail.message ?? `سجّل الدخول ${detail.action ? `لحفظ ${detail.action}` : 'لحفظ بياناتك'} ومزامنتها على كل أجهزتك`}
+          {detail.message ?? `سجّل الدخول لتجد ${detail.action ?? 'بياناتك'} على كل أجهزتك`}
         </span>
       </div>
 

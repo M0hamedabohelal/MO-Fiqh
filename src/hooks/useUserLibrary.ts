@@ -205,8 +205,7 @@ export function useUserLibrary() {
     return update(patch);
   }, [update]);
 
-  // حارس الزائر: الإضافة/التعديل تعمل محليًا ولكن يظهر تنبيه إرشادي يشجع على التسجيل
-  // للمزامنة بين الأجهزة. الحفظ المحلي ضروري حتى تُدمج البيانات عند أول تسجيل دخول.
+  // تنبيه الزائر يقول «حُفظ على جهازك»، فلا يُستدعى إلا بعد نجاح الحفظ المحلي. الحفظ المحلي ضروري حتى تُدمج البيانات عند أول تسجيل دخول.
   const isGuest = !user?.uid;
   const nudgeLogin = useCallback((action?: string): void => {
     if (isGuest) requireLogin({ action: action ?? 'هذه البيانات' });
@@ -215,13 +214,13 @@ export function useUserLibrary() {
   const toggleBookmark = useCallback((lessonId: string | number) => {
     const id = String(lessonId);
     const isAdding = !snapshotRef.current.bookmarks.includes(id);
-    if (isAdding) nudgeLogin('المفضلة');
-    edit(KEYS.bookmark(id), (current) => ({
+    const saved = edit(KEYS.bookmark(id), (current) => ({
       ...current,
       bookmarks: current.bookmarks.includes(id)
         ? current.bookmarks.filter((b) => b !== id)
         : [...current.bookmarks, id],
     }));
+    if (isAdding && saved) nudgeLogin('المفضلة');
   }, [edit, nudgeLogin]);
 
   const toggleReadLesson = useCallback((lessonId: string | number) => {
@@ -235,14 +234,14 @@ export function useUserLibrary() {
   }, [edit]);
 
   const addHighlight = useCallback((highlight: HighlightItem) => {
-    nudgeLogin('الفوائد');
-    edit(KEYS.highlight(byId(highlight)), (current) => ({
+    const saved = edit(KEYS.highlight(byId(highlight)), (current) => ({
       ...current,
       highlights: [
         ...current.highlights.filter((h) => String(h.id ?? h.text) !== String(highlight.id ?? highlight.text)),
         highlight,
       ],
     }));
+    if (saved) nudgeLogin('الفوائد');
   }, [edit, nudgeLogin]);
 
   const deleteHighlight = useCallback((highlightId: string | number) => {
@@ -277,7 +276,6 @@ export function useUserLibrary() {
     const sanitizedText = text.length > 3_000 ? text.slice(0, 3_000) : text;
     // حفظ نص جديد يُنبّه الزائر للتسجيل؛ أما مسح ملاحظة قائمة فلا ينبّه
     const isClearing = !sanitizedText.trim() && Boolean(snapshotRef.current.notes[id]);
-    if (!isClearing) nudgeLogin('الملاحظات');
     // إعادة حفظ النص نفسه ليست تعديلًا: ختمها كان سيُفوّز نصًا قديمًا على أحدث منه
     const nextText = sanitizedText.trim() ? sanitizedText : undefined;
     if (snapshotRef.current.notes[id] !== nextText) stampLocalEdit(uid, KEYS.note(id));
@@ -288,6 +286,7 @@ export function useUserLibrary() {
       return { ...current, notes };
     });
     if (!persisted) throw new LocalNoteSaveError();
+    if (!isClearing) nudgeLogin('الملاحظات');
     if (!cloudEnabled(uid)) return 'local';
 
     const write = saveNoteToSubcollection(uid, id, sanitizedText);

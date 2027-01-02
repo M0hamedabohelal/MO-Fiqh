@@ -57,6 +57,20 @@ describe('حارس الزائر — useUserLibrary', () => {
     expect(result.current.highlights).toHaveLength(1);
   });
 
+  it('فشل الحفظ على الجهاز: لا يُقال للزائر إنه حُفظ', async () => {
+    const { result } = renderHook(() => useUserLibrary());
+    await waitFor(() => expect(result.current).toBeTruthy());
+    const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('QuotaExceededError'); });
+    try {
+      act(() => { result.current.toggleBookmark('12'); });
+      act(() => { result.current.addHighlight({ id: 'h1', lessonId: '1', text: 'x' } as never); });
+      await act(async () => { await result.current.saveNoteForLesson('7', 'ملاحظة').catch(() => undefined); });
+    } finally {
+      full.mockRestore();
+    }
+    expect(requireLogin).not.toHaveBeenCalled();
+  });
+
   it('المسجّل: الحفظ يعمل عاديًا بلا تحذير', async () => {
     authUser = { uid: 'u1' };
     const { result } = renderHook(() => useUserLibrary());

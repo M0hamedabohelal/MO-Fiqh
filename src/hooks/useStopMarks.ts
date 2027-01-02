@@ -80,12 +80,12 @@ export function useStopMarks() {
     if (!deviceIdRef.current) deviceIdRef.current = getDeviceId();
     const change = createStopMarkChange(marksRef.current, lesson, deviceIdRef.current);
     if (!change) return;
-    // حارس الزائر: حفظ محلي دائمًا، مع تنبيه إرشادي عند وضع علامة جديدة للمزامنة
+    const saved = persist({ ...marksRef.current, [change.bookKey]: change.record }, uid);
+    // تنبيه الزائر يقول «حُفظ على جهازك»، فلا يظهر إلا بعد نجاح الحفظ
     const isRemoval = change.record.lessonId === null;
-    if (!uid && !isRemoval) {
+    if (!uid && !isRemoval && saved) {
       requireLogin({ action: 'علامة الوقف' });
     }
-    persist({ ...marksRef.current, [change.bookKey]: change.record }, uid);
   }, [authLoading, uid, persist]);
 
   const restoreStopMarks = useCallback((restored: unknown) => {
