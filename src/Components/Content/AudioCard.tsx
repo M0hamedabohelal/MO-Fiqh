@@ -216,7 +216,7 @@ const AudioCard = ({
       </div>
 
       {/* مشغل الصوت المخصص */}
-      <div className="audio-card-player-box p-3 rounded-3 mb-2">
+      <div className="audio-card-player-box p-3 rounded-3 mb-2" data-swipe-ignore>
         <div className="d-flex align-items-center gap-3">
           {/* زر التشغيل والإيقاف الرئيسي */}
           <button

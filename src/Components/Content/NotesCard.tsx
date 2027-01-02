@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { FiEdit3, FiSave, FiDownload } from 'react-icons/fi';
 import { motion } from 'framer-motion';
+import { clearNoteDraft, loadNoteDraft, saveNoteDraft } from '../../features/notes/noteDraft';
 import { LocalNoteSaveError, type NoteSaveResult } from '../../features/notes/saveResult';
 
 interface NotesCardProps {
@@ -9,6 +10,8 @@ interface NotesCardProps {
   bookName?: string;
   chapterName?: string;
   note?: string;
+  /** صاحب المسودة: معرّف الحساب، أو null للزائر. بدونه لا تُحفظ مسودة */
+  draftOwner?: string | null;
   onSave: (lessonId: number | string, text: string) => void | Promise<void | NoteSaveResult>;
 }
 
@@ -18,8 +21,9 @@ const SAVED_LABELS: Record<NoteSaveResult, string> = {
   queued: 'حُفظ على الجهاز، وسيُرفع عند عودة الاتصال ✓',
 };
 
-const NotesCard = ({ lessonId, lessonTitle, bookName, chapterName, note, onSave }: NotesCardProps) => {
-  const [text, setText] = useState(note || '');
+const NotesCard = ({ lessonId, lessonTitle, bookName, chapterName, note, draftOwner, onSave }: NotesCardProps) => {
+  const [draft, setDraft] = useState(() => loadNoteDraft(draftOwner, lessonId));
+  const [text, setText] = useState(draft ?? (note || ''));
   const [prevSnapshot, setPrevSnapshot] = useState<{ lessonId: number | string; note: string }>({ lessonId, note: note || '' });
   const [saved, setSaved] = useState(false);
   const [savedLabel, setSavedLabel] = useState(SAVED_LABELS.cloud);
@@ -44,6 +48,14 @@ const NotesCard = ({ lessonId, lessonTitle, bookName, chapterName, note, onSave 
     setPrevSnapshot({ lessonId, note: note || '' });
   }
 
+  const handleChange = (value: string) => {
+    setText(value);
+    const isDraft = value !== (note || '');
+    setDraft(isDraft ? value : null);
+    if (isDraft) saveNoteDraft(draftOwner, lessonId, value);
+    else clearNoteDraft(draftOwner, lessonId);
+  };
+
   const handleSave = async () => {
     if (saving) return;
     setSaving(true);
@@ -51,6 +63,8 @@ const NotesCard = ({ lessonId, lessonTitle, bookName, chapterName, note, onSave 
     setNotice(null);
     try {
       const result = await onSave(lessonId, text);
+      // ما كُتب أثناء انتظار الحفظ مسودة جديدة، فلا تُمسح
+      if (clearNoteDraft(draftOwner, lessonId, text)) setDraft(null);
       setSavedLabel(SAVED_LABELS[result || 'cloud']);
       setSaved(true);
       setTimeout(() => setSaved(false), 2000);
@@ -172,7 +186,7 @@ const NotesCard = ({ lessonId, lessonTitle, bookName, chapterName, note, onSave 
         aria-label="ملاحظاتك حول هذه المسألة"
         maxLength={3000}
         value={text}
-        onChange={(e) => setText(e.target.value)}
+        onChange={(e) => handleChange(e.target.value)}
         style={{ 
           backgroundColor: 'var(--badge-bg)', 
           color: 'var(--text-main)', 
@@ -183,6 +197,7 @@ const NotesCard = ({ lessonId, lessonTitle, bookName, chapterName, note, onSave 
           lineHeight: '1.8'
         }}
       ></textarea>
+      {draft !== null && <small className="d-block text-muted mb-2">مسودة لم تُحفظ بعد</small>}
       
       <button 
         onClick={handleSave} 

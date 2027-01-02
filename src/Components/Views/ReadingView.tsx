@@ -59,6 +59,7 @@ const ReadingView = () => {
     goBackToList: onBackToIndex,
     openLessonById,
     createHighlightFromSelection: onCreateHighlight,
+    user,
   } = useApp();
   const { fontSize, setFontSize } = useUIPreferences();
   const lesson = currentLesson;
@@ -377,7 +378,8 @@ const ReadingView = () => {
           {/* الميزات التفاعلية */}
           <div className="perf-contain-card">
             <NotesCard
-              key={`notes-${lessonId}`}
+              key={`notes-${user?.uid ?? ''}-${lessonId}`}
+              draftOwner={user?.uid ?? null}
               lessonId={lesson.id} 
               lessonTitle={lesson.title} 
               bookName={lesson.bookName}

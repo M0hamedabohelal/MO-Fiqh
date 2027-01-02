@@ -17,6 +17,9 @@ export interface UseReadingSwipeReturn {
   handleTouchEnd: (e: ReactTouchEvent<HTMLDivElement>) => void;
 }
 
+// سحب يبدأ من هنا له معنى آخر (كتابة، أو تحريك شريط، أو تصفح نافذة) فلا يقلّب المسألة
+const SWIPE_IGNORE = 'input, textarea, select, [role="dialog"], [data-swipe-ignore]';
+
 /**
  * useReadingSwipe — خطاف إدارة إيماءات السحب اللمسي الأفقي بين المسائل
  * يتضمن مقاومة فيزيائية مرنة، حماية التمرير الرأسي، منع السحب أثناء تحديد النص، ونبضات لمسية.
@@ -41,6 +44,10 @@ export function useReadingSwipe({
   }, []);
 
   const handleTouchStart = (e: ReactTouchEvent<HTMLDivElement>): void => {
+    if (e.target instanceof Element && e.target.closest(SWIPE_IGNORE)) {
+      touchStartRef.current = null;
+      return;
+    }
     const t = e.touches[0];
     touchStartRef.current = { x: t.clientX, y: t.clientY };
     hasTriggeredThresholdHaptic.current = false;

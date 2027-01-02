@@ -105,4 +105,20 @@ describe('useReadingSwipe hook', () => {
     expect(onNext).toHaveBeenCalledTimes(1);
     expect(onPrev).not.toHaveBeenCalled();
   });
+
+  // ع٨: كان سحب شريط الصوت أو الكتابة في الملاحظة يقلّب المسألة
+  it.each([
+    ['حقل نص', '<textarea id="start"></textarea>'],
+    ['شريط تمرير', '<input id="start" type="range">'],
+    ['منطقة مستثناة', '<div data-swipe-ignore><span id="start"></span></div>'],
+    ['نافذة مفتوحة', '<div role="dialog"><span id="start"></span></div>'],
+  ])('السحب الذي يبدأ من %s لا يقلّب المسألة', (_name, html) => {
+    const onNext = vi.fn();
+    document.body.innerHTML = html;
+    const target = document.getElementById('start');
+    const { result } = renderHook(() => useReadingSwipe({ canGoPrev: true, canGoNext: true, onPrev: vi.fn(), onNext }));
+    act(() => result.current.handleTouchStart({ target, touches: [{ clientX: 300, clientY: 100 }] } as unknown as React.TouchEvent<HTMLDivElement>));
+    act(() => result.current.handleTouchEnd({ target, changedTouches: [{ clientX: 100, clientY: 100 }] } as unknown as React.TouchEvent<HTMLDivElement>));
+    expect(onNext).not.toHaveBeenCalled();
+  });
 });
