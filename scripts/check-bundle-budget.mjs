@@ -40,6 +40,11 @@ const BUDGETS = [
     maxGzipKb: 20,
   },
   {
+    name: 'نموذج ظل الشاخص (AsrShadow-*.js)',
+    pattern: /^AsrShadow-.*\.js$/,
+    maxGzipKb: 2.5,
+  },
+  {
     name: 'حزمة الأيقونات (icons-*.js)',
     pattern: /^icons-.*\.js$/,
     maxGzipKb: 15,

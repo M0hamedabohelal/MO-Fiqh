@@ -15,6 +15,7 @@ import ExplanationCard from '../Content/ExplanationCard';
 import VideoCard from '../Content/VideoCard';
 import { computeEffectiveEndTime } from '../../utils/videoUtils';
 import { toArabicNumerals } from '../../utils/numerals';
+import { prefersReducedMotion } from '../../utils/motion';
 import AudioCard from '../Content/AudioCard';
 import NotesCard from '../Content/NotesCard';
 import MediaCard from '../Content/MediaCard';
@@ -35,6 +36,7 @@ import { useLessonPreheat } from './Reading/useLessonPreheat';
 import { useReadingSwipe } from '../../features/reading';
 
 // تقسيم المكوّنات الإضافية والتحميل المؤجل لتخفيف حزمة شاشة القراءة الأساسية
+const AsrShadow = lazy(() => import('../Content/AsrShadow'));
 const FloatingTOC = lazy(() => import('../UI/FloatingTOC'));
 
 // شاشة القراءة: نص المسألة + شرح الشيخ + الفيديو + الملاحظات والأدوات التفاعلية
@@ -104,6 +106,7 @@ const ReadingView = () => {
     exportChapterPrint({ chapterName, bookName, lessons: chapterLessons });
   };
 
+  const [still] = useState(prefersReducedMotion);
   const { selectionPopup, setSelectionPopup } = useTextSelection();
 
   const [highlightNotice, setHighlightNotice] = useState<string | null>(null);
@@ -332,6 +335,13 @@ const ReadingView = () => {
             <QuoteCard text={lesson.mainText} searchQuery={searchQuery} glossary={glossary} />
           )}
           
+          {/* نموذج «ظل الشاخص» في مسألتي الظهر والعصر؛ الارتفاع محجوز فلا يتحرك ما بعده عند وصوله */}
+          {(lessonId === '62' || lessonId === '63') && (
+            <div className="d-grid" style={{ minHeight: still ? 'max(656px, 1766px - 298vw)' : 'max(556px, 831px - 70vw)' }}>
+              <Suspense fallback={null}><AsrShadow still={still} /></Suspense>
+            </div>
+          )}
+
           <ShareButton
             title={lesson.title}
             text={lesson.mainText}
