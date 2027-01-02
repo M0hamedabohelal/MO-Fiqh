@@ -20,6 +20,9 @@ interface HeroSectionProps {
   /** لم يقرأ شيئًا بعد: يُعرض له مدخل «ابدأ من هنا» بدل «متابعة» */
   isNewLearner: boolean;
   onStartHere: () => void;
+  /** آخر مسألة فتحها القارئ على هذا الجهاز */
+  lastReadTitle?: string;
+  onResumeReading: () => void;
   stopLessonTitle?: string;
   onContinueStopMark: () => void;
   onOpenLogin: () => void;
@@ -30,6 +33,8 @@ const HeroSection = ({
   onStartBrowsing,
   isNewLearner,
   onStartHere,
+  lastReadTitle,
+  onResumeReading,
   stopLessonTitle,
   onContinueStopMark,
   onOpenLogin,
@@ -176,6 +181,31 @@ const HeroSection = ({
                   </span>
                 </span>
                 <span className={styles['resume-text']}>ابدأ من هنا: أول درس، بلا تسجيل دخول</span>
+              </button>
+            )}
+
+            {/* العائد: آخر فقرة وصل إليها، سواء وضع علامة وقوف أم لا */}
+            {lastReadTitle !== undefined && (
+              <button
+                className={styles['resume-card']}
+                style={{ marginTop: 0 }}
+                onClick={() => {
+                  triggerHaptic('light');
+                  onResumeReading();
+                }}
+                type="button"
+              >
+                <span className={styles['resume-header']}>
+                  <span className={styles['resume-badge']}>
+                    <FiBookOpen size={14} />
+                    <span>أكمل القراءة</span>
+                  </span>
+                  <span className={styles['resume-action']}>
+                    <span>من حيث توقفت</span>
+                    <FiArrowLeft size={14} />
+                  </span>
+                </span>
+                <span className={styles['resume-text']}>{lastReadTitle}</span>
               </button>
             )}
 

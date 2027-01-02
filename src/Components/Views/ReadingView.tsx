@@ -32,7 +32,7 @@ import { ReadingBottomNav } from './Reading/ReadingBottomNav';
 import { StopRibbon } from './Reading/StopRibbon';
 import { useTextSelection } from './Reading/useTextSelection';
 import { useLessonPreheat } from './Reading/useLessonPreheat';
-import { useReadingSwipe } from '../../features/reading';
+import { useLastRead, useReadingSwipe } from '../../features/reading';
 import { useCloseWatcher } from '../../hooks/useCloseWatcher';
 
 // تقسيم المكوّنات الإضافية والتحميل المؤجل لتخفيف حزمة شاشة القراءة الأساسية
@@ -61,10 +61,12 @@ const ReadingView = () => {
     openLessonById,
     createHighlightFromSelection: onCreateHighlight,
     user,
+    currentView,
   } = useApp();
   const { fontSize, setFontSize } = useUIPreferences();
   const lesson = currentLesson;
   const lessonId = lesson ? String(lesson.id) : '';
+  useLastRead({ owner: user?.uid ?? null, lessonId, title: lesson?.title ?? '', isActive: currentView === 'reading' });
   const noteValue = lesson ? (notes[lessonId] || '') : '';
   const isRead = lesson ? readLessons.includes(lessonId) : false;
   const isBookmarked = lesson ? bookmarks.includes(lessonId) : false;

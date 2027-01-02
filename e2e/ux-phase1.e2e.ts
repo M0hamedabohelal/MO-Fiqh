@@ -218,3 +218,58 @@ test.describe('ع١٠ وع١١ وع١٣: أول شاشة للقراءة', () => 
     await expect(toolbar(page)).not.toHaveClass(/is-scrolled/);
   });
 });
+
+test.describe('ع١ وح٣: أكمل القراءة', () => {
+  test.beforeEach(({ context }) => seed(context));
+
+  const paragraph = (page: Page, index: number): Locator => page.locator('[data-reading-text] > *').nth(index);
+  const readUntilThird = async (page: Page): Promise<void> => {
+    await openLesson(page, 5);
+    await page.waitForTimeout(600);
+    await paragraph(page, 2).evaluate((el) => window.scrollTo(0, window.scrollY + el.getBoundingClientRect().top - 120));
+    await page.waitForTimeout(800);
+  };
+  const glow = (page: Page): Promise<number> => paragraph(page, 2).evaluate((el) => el.getAnimations()
+    .filter((animation) => (animation.effect as KeyframeEffect).getKeyframes().some((frame) => 'backgroundColor' in frame)).length);
+  const resumeCard = (page: Page): Locator => page.getByRole('button', { name: /أكمل القراءة/ });
+
+  test('من قرأ حتى الفقرة الثالثة يعود إليها بضغطة واحدة بلا علامة وقوف', async ({ page }) => {
+    await readUntilThird(page);
+    await page.goto('/#/hero');
+    await page.reload();
+    await expect(resumeCard(page)).toContainText('المسألة الخامسة', { timeout: 30_000 });
+    await expect(page.getByText('جديد هنا؟')).toHaveCount(0);
+
+    await resumeCard(page).click();
+    await expect(page).toHaveURL(/#\/lesson\/5$/);
+    await expect(paragraph(page, 2)).toBeInViewport();
+    // أول فقرة ظاهرة تحت الشريط المثبت، وتُضاء مرة واحدة
+    const top = () => paragraph(page, 2).evaluate((el) => el.getBoundingClientRect().top - document.querySelector('.reading-header-toolbar')!.getBoundingClientRect().bottom);
+    await expect.poll(top).toBeGreaterThanOrEqual(0);
+    expect(await top()).toBeLessThan(60);
+    expect(await glow(page)).toBe(1);
+    await expect.poll(() => glow(page)).toBe(0);
+
+    // فتحها مجددًا لا يزحزح الموضع المحفوظ
+    await page.waitForTimeout(600);
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('last_read_v1_guest')!).paragraph)).toBe(2);
+  });
+
+  test('تقليل الحركة: علامة جانبية ثابتة بلا وميض', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await readUntilThird(page);
+    await page.goto('/#/hero');
+    await resumeCard(page).click();
+    await expect.poll(() => paragraph(page, 2).evaluate((el) => (el as HTMLElement).style.boxShadow)).not.toBe('');
+    expect(await glow(page)).toBe(0);
+  });
+
+  test('علامة الوقوف تبقى باسمها بجانب «أكمل القراءة»', async ({ page }) => {
+    await openLesson(page, 9);
+    await page.getByTitle('حفظ أو إزالة علامة الوقوف لهذا الكتاب').click();
+    await readUntilThird(page);
+    await page.goto('/#/hero');
+    await expect(resumeCard(page)).toContainText('المسألة الخامسة');
+    await expect(page.getByRole('button', { name: /متابعة من آخر وقفة/ })).toContainText('آنية الكفار');
+  });
+});

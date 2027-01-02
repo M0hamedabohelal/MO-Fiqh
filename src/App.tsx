@@ -39,6 +39,7 @@ import { useSplash }           from './hooks/useSplash';
 import type { Lesson, ChapterGroup, HighlightItem } from './types';
 import { getLatestStopMark } from './features/stopMarks';
 import type { StopMarkMap } from './features/stopMarks';
+import { loadLastRead, requestResume } from './features/reading/lastRead';
 
 function App() {
   // ─── Auth ───
@@ -262,13 +263,29 @@ function App() {
     if (index !== -1) openLessonByIndex(index);
   }, [lessons, openLessonByIndex]);
 
-  // ─── مدخل المبتدئ: من لم يقرأ شيئًا بعد ولم يضع علامة وقف ───
-  const isNewLearner = isDataLoaded && readLessons.length === 0 && Object.keys(stopMarks).length === 0;
-  const startHere = () => {
-    // أول زيارة: المسائل لم تصل بعد (تأجيل السحابة على الهيرو)، فنفتح برابط المسألة
+  const openLessonFromHero = (lessonId: string) => {
+    // أول زيارة أو كاش ممسوح: المسائل لم تصل بعد (تأجيل السحابة على الهيرو)، فنفتح برابط المسألة
     // ويتولى الموجّه حلّه عند وصولها مع عرض «جارٍ التحميل» في الأثناء.
+    if (lessons.length > 0) openLessonById(lessonId);
+    else window.location.hash = `#/lesson/${lessonId}`;
+  };
+
+  // ─── متابعة القراءة من آخر فقرة، بلا حاجة إلى علامة وقوف ───
+  const lastRead = useMemo(
+    () => (currentView === 'hero' && !authLoading ? loadLastRead(user?.uid ?? null) : null),
+    [currentView, authLoading, user?.uid],
+  );
+  const resumeReading = () => {
+    if (!lastRead) return;
+    requestResume(lastRead.lessonId, lastRead.paragraph);
+    openLessonFromHero(lastRead.lessonId);
+  };
+
+  // ─── مدخل المبتدئ: من لم يقرأ شيئًا بعد ولم يضع علامة وقف ───
+  const isNewLearner = isDataLoaded && !lastRead && readLessons.length === 0 && Object.keys(stopMarks).length === 0;
+  const startHere = () => {
     if (lessons.length > 0) openLessonByIndex(0);
-    else window.location.hash = '#/lesson/1';
+    else openLessonFromHero('1');
   };
 
   const handleSearchResultSelect = (selectedLesson: Lesson, query: string) => {
@@ -459,6 +476,8 @@ function App() {
               onStartBrowsing={() => setCurrentView('books')}
               isNewLearner={isNewLearner}
               onStartHere={startHere}
+              lastReadTitle={lastRead?.title}
+              onResumeReading={resumeReading}
               stopLessonTitle={latestStopMark ? lessons.find((lesson) => String(lesson.id) === latestStopMark.lessonId)?.title : undefined}
               onContinueStopMark={() => { if (latestStopMark?.lessonId) openLessonById(latestStopMark.lessonId); }}
               onOpenLogin={() => setIsLoginOpen(true)}
