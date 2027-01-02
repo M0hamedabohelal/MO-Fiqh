@@ -55,6 +55,7 @@ describe.runIf(Boolean(host))('encrypted backup and restore — real emulator', 
       set(`users/${uid}/data/library`, { notes: { 1: 'ملاحظة وهمية' }, updatedAt: { n: 5.25, odd: NaN }, hostile: { __firestoreType: 'timestamp', seconds: 'x' } });
       set(`users/${uid}/notes/1`, { lessonId: 1, text: 'نص وهمي', updatedAt: 1 });
     }
+    set('accountDeletions/fake-user-d', { expireAt: new Timestamp(1_900_000_000, 0) });
     set('users/fake-user-c/stopMarksV2/old', { legacy: true });
     set('users/fake-user-c/unknownFuture/x', { future: true });
     await writer.close();

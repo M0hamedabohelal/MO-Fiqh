@@ -15,6 +15,12 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
     }
 
+    // رمز الدخول على جهاز آخر يبقى صالحًا حتى ساعة بعد حذف الحساب، فقد يعيد كتابة ما حُذف.
+    // وجود علامة الحذف يرفض كل كتابة جديدة لهذا الحساب من أي جهاز.
+    function accountOpen(uid) {
+      return !exists(/databases/$(database)/documents/accountDeletions/$(uid));
+    }
+
     // ─── المحتوى العام: قراءة للجميع، كتابة للأدمن فقط ───
     match /lessons/{docId} {
       allow read: if true;
@@ -72,13 +78,14 @@ service cloud.firestore {
     //   [announcements.listen] Missing or insufficient permissions
     //
     // الفتح هنا **مضيّق بقصد** ولا يعيد فتح طبقة المستخدم القديمة:
-    //   - المسار محصور في مستندين بالاسم، وأي مستند آخر تحت users يبقى مغلقًا
+    //   - الكتابة محصورة في مستندين بالاسم، وأي مستند آخر تحت users للمالك قراءةً وحذفًا فقط
     //   - المالك وحده يقرأ ويكتب (request.auth.uid == uid)
     //   - الشكل مقيد بمفاتيح معروفة وحدود حجم، فلا يتحول لمخزن حر
     match /users/{uid}/data/announcementReads {
       allow read: if isSignedIn() && request.auth.uid == uid;
       allow create, update: if isSignedIn()
         && request.auth.uid == uid
+        && accountOpen(uid)
         && request.resource.data.keys().hasOnly(['items', 'updatedAt'])
         && request.resource.data.items is list
         && request.resource.data.items.size() <= 500
@@ -94,6 +101,7 @@ service cloud.firestore {
       allow read: if isSignedIn() && request.auth.uid == uid;
       allow create, update: if isSignedIn()
         && request.auth.uid == uid
+        && accountOpen(uid)
         && request.resource.data.keys().hasOnly(
              ['bookmarks', 'highlights', 'notes', 'readLessons', 'stopMarks', 'theme', 'updatedAt'])
         && request.resource.data.bookmarks is list
@@ -119,11 +127,32 @@ service cloud.firestore {
       allow read, delete: if isSignedIn() && request.auth.uid == uid;
       allow create, update: if isSignedIn()
         && request.auth.uid == uid
+        && accountOpen(uid)
         && request.resource.data.keys().hasOnly(['lessonId', 'text', 'updatedAt'])
         && (request.resource.data.lessonId is int || request.resource.data.lessonId is string)
         && request.resource.data.text is string
         && request.resource.data.text.size() <= 3000
         && request.resource.data.updatedAt is number;
+    }
+
+    // ─── حذف الحساب: المالك يقرأ ويحذف كل ما تحت سجله، بما فيه المسارات القديمة ───
+    // قراءة وحذف فقط. الإنشاء والتعديل يبقيان محصورين في المسارات المعرّفة أعلاه.
+    match /users/{uid}/{document=**} {
+      allow read, delete: if isSignedIn() && request.auth.uid == uid;
+    }
+
+    // ─── علامة حذف الحساب: تُنشأ قبل مسح البيانات، ولا تحمل إلا تاريخ انتهائها ───
+    // لا يحذفها ولا يعدّلها أي عميل، ولا صاحبها: جهاز آخر برمز صالح كان سيحذفها ثم يعيد البيانات.
+    // تزول بسياسة TTL على expireAt وحدها. رمز الدخول يعيش ساعة على الأكثر، فيكفي يوم إلى ثلاثة.
+    match /accountDeletions/{uid} {
+      allow get: if isSignedIn() && request.auth.uid == uid;
+      allow create: if isSignedIn()
+        && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['expireAt'])
+        && request.resource.data.expireAt is timestamp
+        && request.resource.data.expireAt > request.time + duration.value(1, 'd')
+        && request.resource.data.expireAt < request.time + duration.value(3, 'd');
+      allow list, update, delete: if false;
     }
 
     // ─── إحصائيات المشاهدات: قراءة للجميع، وتحديث تراكمي للمستخدمين المسجلين ───

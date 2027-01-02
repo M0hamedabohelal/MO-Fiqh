@@ -31,6 +31,9 @@ vi.mock('./AuthContext', () => ({
   }),
 }));
 
+const mockRequestReset = vi.fn<(email: string) => Promise<{ sent: boolean; message: string }>>();
+vi.mock('../../features/account/passwordReset', () => ({ requestPasswordReset: (email: string) => mockRequestReset(email) }));
+
 import LoginModal from './LoginModal';
 
 function ModalLauncher() {
@@ -213,5 +216,39 @@ describe('LoginModal Component', () => {
     fireEvent.click(closeBtn);
 
     expect(onClose).toHaveBeenCalled();
+  });
+});
+
+describe('LoginModal — نسيت كلمة المرور', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockAuthState = { user: null, authError: '', isFirebaseConfigured: true };
+    mockRequestReset.mockResolvedValue({ sent: true, message: 'رسالة محايدة' });
+  });
+  afterEach(cleanup);
+  const resetLink = () => screen.queryByRole('button', { name: 'نسيت كلمة المرور؟' });
+
+  it('يطلب الرسالة للبريد المكتوب دون كلمة مرور ودون إغلاق النافذة', async () => {
+    const onClose = vi.fn();
+    render(<LoginModal isOpen onClose={onClose} />);
+    fireEvent.change(screen.getByLabelText('البريد الإلكتروني'), { target: { value: 'a@example.com' } });
+    fireEvent.click(resetLink()!);
+    expect((await screen.findByText('رسالة محايدة')).getAttribute('role')).toBe('status');
+    expect(mockRequestReset.mock.calls).toEqual([['a@example.com']]);
+    expect(mockLogin).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it.each(['', 'not-an-email'])('بريد «%s» غير صالح: لا يُرسل شيء', (email) => {
+    render(<LoginModal isOpen onClose={() => {}} />);
+    fireEvent.change(screen.getByLabelText('البريد الإلكتروني'), { target: { value: email } });
+    fireEvent.click(resetLink()!);
+    expect(mockRequestReset).not.toHaveBeenCalled();
+  });
+
+  it('الرابط لا يظهر عند إنشاء حساب', () => {
+    render(<LoginModal isOpen onClose={() => {}} />);
+    fireEvent.click(screen.getByText('ليس لديك حساب؟ أنشئ حساباً جديداً'));
+    expect(resetLink()).toBeNull();
   });
 });

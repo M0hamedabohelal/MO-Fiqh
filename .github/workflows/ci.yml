@@ -45,8 +45,9 @@ jobs:
       - run: npm run lint
       - run: npm run deadcode
       - run: npm test
+      # الأمر نفسه الذي يستخدمه النشر: محاكيا Firestore وAuth باسم مشروع وهمي
       - name: Test Firestore Security Rules in Emulator
-        run: npx --yes firebase-tools@15 emulators:exec --only firestore "npm run test:rules"
+        run: npm run test:rules:emulator
       - run: npm run check:content
       - run: npm run audit:data
       - run: npm run build

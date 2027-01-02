@@ -141,6 +141,98 @@ describe.runIf(isEmulatorRunning)('Firestore Security Rules — Emulator Live Su
       .collection('users').doc('notes_owner').collection('notes').doc('42').delete());
     await assertSucceeds(note.delete());
   });
+
+  // ─── حذف الحساب: علامة لا يحذفها العميل، وبيانات للمالك وحده بما فيها القديمة ───
+  const HOUR = 60 * 60 * 1000;
+  const DAY = 24 * HOUR;
+  const inTime = (ms: number): { expireAt: Date } => ({ expireAt: new Date(Date.now() + ms) });
+  const firestoreAs = (uid: string) => testEnv.authenticatedContext(uid).firestore();
+  const LIBRARY = { bookmarks: ['1'], readLessons: [], highlights: [], notes: {}, updatedAt: { 'bm:1': 1 } };
+  const userWrites: Array<[string, Record<string, unknown>]> = [
+    ['data/library', LIBRARY],
+    ['data/announcementReads', { items: ['a'], updatedAt: 1 }],
+    ['notes/7', { lessonId: 7, text: 'ملاحظة', updatedAt: 1 }],
+  ];
+  const LEGACY = ['data/preferences', 'data/visits', 'data/favorites', 'stopMarksV2/book', 'future/a/deeper/b'];
+  const seed = (docs: Record<string, Record<string, unknown>>) =>
+    testEnv.withSecurityRulesDisabled(async (context) => {
+      for (const [path, data] of Object.entries(docs)) await context.firestore().doc(path).set(data);
+    });
+
+  it('بلا علامة حذف: كل كتابات المستخدم المعتادة تعمل', async () => {
+    const db = firestoreAs('normal');
+    for (const [path, data] of userWrites) {
+      await assertSucceeds(db.doc(`users/normal/${path}`).set(data));
+      await assertSucceeds(db.doc(`users/normal/${path}`).set(data, { merge: true }));
+    }
+  });
+
+  it('علامة الحذف: للمالك وحده، بتاريخ انتهاء بين يوم وثلاثة أيام ولا شيء غيره', async () => {
+    const db = firestoreAs('leaver');
+    const marker = db.doc('accountDeletions/leaver');
+    await assertFails(marker.set(inTime(12 * HOUR)));
+    await assertFails(marker.set(inTime(4 * DAY)));
+    await assertFails(marker.set(inTime(60 * DAY)));
+    await assertFails(marker.set({ expireAt: Date.now() + 2 * DAY }));
+    await assertFails(marker.set({ ...inTime(2 * DAY), email: 'x@example.com' }));
+    await assertFails(marker.set({}));
+    await assertFails(firestoreAs('stranger').doc('accountDeletions/leaver').set(inTime(2 * DAY)));
+    await assertFails(testEnv.unauthenticatedContext().firestore().doc('accountDeletions/leaver').set(inTime(2 * DAY)));
+    await assertSucceeds(marker.set(inTime(2 * DAY)));
+    await assertSucceeds(marker.get());
+    await assertFails(firestoreAs('stranger').doc('accountDeletions/leaver').get());
+    await assertFails(db.collection('accountDeletions').get());
+  });
+
+  it('علامة الحذف: لا يحذفها ولا يعدّلها أحد من العميل، ولا صاحبها من جهاز ثان', async () => {
+    await assertSucceeds(firestoreAs('leaver').doc('accountDeletions/leaver').set(inTime(2 * DAY)));
+    const secondDevice = firestoreAs('leaver').doc('accountDeletions/leaver');
+    await assertFails(secondDevice.delete());
+    await assertFails(secondDevice.set(inTime(2.5 * DAY)));
+    await assertFails(secondDevice.update(inTime(2.5 * DAY)));
+    await assertFails(firestoreAs('stranger').doc('accountDeletions/leaver').delete());
+    expect((await secondDevice.get()).exists).toBe(true);
+  });
+
+  it('بعد العلامة: تُرفض كل كتابة للحساب، وتبقى القراءة والحذف لصاحبه', async () => {
+    await seed(Object.fromEntries(userWrites.map(([path, data]) => [`users/leaver/${path}`, data])));
+    await assertSucceeds(firestoreAs('leaver').doc('accountDeletions/leaver').set(inTime(2 * DAY)));
+    const secondDevice = firestoreAs('leaver');
+    for (const [path, data] of userWrites) {
+      const ref = secondDevice.doc(`users/leaver/${path}`);
+      await assertFails(ref.set(data));
+      await assertFails(ref.update({ updatedAt: 2 }));
+      await assertSucceeds(ref.get());
+      await assertSucceeds(ref.delete());
+      await assertFails(ref.set(data));
+    }
+    // علامة حساب لا تمس حسابًا آخر
+    await assertSucceeds(firestoreAs('normal').doc('users/normal/data/library').set(LIBRARY));
+  });
+
+  it('المسارات القديمة: المالك يقرؤها ويحذفها ولا يكتب فيها', async () => {
+    await seed(Object.fromEntries(['users/leaver', ...LEGACY.map((path) => `users/leaver/${path}`)].map((path) => [path, { old: true }])));
+    const db = firestoreAs('leaver');
+    for (const path of ['users/leaver', ...LEGACY.map((name) => `users/leaver/${name}`)]) {
+      await assertSucceeds(db.doc(path).get());
+      await assertFails(db.doc(path).set({ old: false }));
+      await assertSucceeds(db.doc(path).delete());
+      await assertFails(db.doc(path).set({ old: false }));
+    }
+  });
+
+  it('عزل المستخدمين: لا أحد غير المالك يقرأ أو يحذف أي شيء تحت السجل', async () => {
+    const paths = ['users/leaver', ...userWrites.map(([path]) => `users/leaver/${path}`), ...LEGACY.map((path) => `users/leaver/${path}`)];
+    await seed(Object.fromEntries(paths.map((path) => [path, { private: true }])));
+    for (const db of [firestoreAs('stranger'), testEnv.unauthenticatedContext().firestore()]) {
+      for (const path of paths) {
+        await assertFails(db.doc(path).get());
+        await assertFails(db.doc(path).delete());
+      }
+      await assertFails(db.collection('users/leaver/data').get());
+      await assertFails(db.collectionGroup('data').get());
+    }
+  });
 });
 
 // اختبار احتياطي عند عدم تشغيل المحاكي لتوضيح الحالة

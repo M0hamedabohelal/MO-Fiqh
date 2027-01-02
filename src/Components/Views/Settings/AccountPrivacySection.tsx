@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import {
   FiShield,
   FiCheck,
@@ -16,11 +16,16 @@ import { safeRemove } from '../../../utils/safeStorage';
 import { setSyncDisabled, requestLibraryResync } from '../../../utils/librarySync';
 import { deleteAllNotesFromSubcollection } from '../../../features/notes';
 import type { LibrarySyncStatus } from '../../../hooks/useLibrarySync';
+import { getDeletionDeadline } from '../../../features/account/deleteAccount';
+import { DeleteAccountCard } from './DeleteAccountCard';
 
 interface AccountPrivacySectionProps {
   isOpen: boolean;
   onToggle: () => void;
-  user: { uid: string; email?: string | null; displayName?: string | null } | null;
+  user: {
+    uid: string; email?: string | null; displayName?: string | null;
+    providerData?: Array<{ providerId: string }>;
+  } | null;
   isSyncPausedState: boolean;
   syncStatus?: LibrarySyncStatus;
   onOpenAchievements: () => void;
@@ -43,6 +48,21 @@ export const AccountPrivacySection = ({
     syncing: 'جارٍ حفظ التغييرات سحابيًا', synced: 'متزامن سحابيًا',
     offline: 'بلا اتصال — لم تُؤكّد المزامنة', error: 'تعذّرت المزامنة — لم يُؤكّد الحفظ',
   }[state];
+
+  // حذف حساب لم يكتمل يوقف الكتابة على كل الأجهزة، فنشرح السبب بدل زر استئناف لن يعمل.
+  // لا نسأل الخادم إلا حين تكون المزامنة متوقفة أو متعطلة فعلًا.
+  const uid = user?.uid ?? null;
+  const [deletion, setDeletion] = useState<{ uid: string; until: number } | null>(null);
+  const blockedUntil = deletion && deletion.uid === uid ? deletion.until : null;
+  const mayBeBlocked = isOpen && (state === 'paused' || state === 'error');
+  useEffect(() => {
+    if (!uid || !mayBeBlocked) return undefined;
+    let live = true;
+    getDeletionDeadline()
+      .then((until) => { if (live) setDeletion(until === null ? null : { uid, until }); })
+      .catch(() => { /* بلا اتصال: تبقى الرسالة المعتادة */ });
+    return () => { live = false; };
+  }, [uid, mayBeBlocked]);
 
   const handleClearCloudData = async (): Promise<void> => {
     if (!user || clearingCloud) return;
@@ -179,7 +199,9 @@ export const AccountPrivacySection = ({
               {user.email || user.displayName || 'مستخدم مسجل'}
             </strong>
             <br />
-            {isSyncPausedState
+            {blockedUntil !== null
+              ? 'الحفظ السحابي متوقف لأن حذف هذا الحساب بدأ ولم يكتمل. بيانات هذا الجهاز محفوظة، والتفاصيل في بطاقة «حذف الحساب» أدناه.'
+              : isSyncPausedState
               ? 'الرفع التلقائي متوقف لأن بياناتك السحابية مُسحت أو لم نجدها. بيانات هذا الجهاز محفوظة، وزر «استئناف المزامنة السحابية» يرفعها إلى حسابك.'
               : 'المفضلة والملاحظات والفوائد يتم حفظها محليًا على هذا الجهاز ومزامنتها سحابيًا تلقائيًا.'}
           </p>
@@ -188,7 +210,7 @@ export const AccountPrivacySection = ({
             <p className={styles.cardDesc}>آخر تأكيد للمزامنة: {new Date(syncStatus.lastSuccessAt).toLocaleString('ar')}</p>
           )}
           <div className={styles.actionRow}>
-            {isSyncPausedState ? (
+            {blockedUntil !== null ? null : isSyncPausedState ? (
               <button
                 type="button"
                 className={styles.btnPrimary}
@@ -265,6 +287,15 @@ export const AccountPrivacySection = ({
             الجهاز فقط. يمكنك تسجيل الدخول في أي وقت لحفظ بياناتك سحابيًا والوصول إليها من أي جهاز آخر.
           </p>
         </div>
+      )}
+
+      {user && (
+        <DeleteAccountCard
+          key={user.uid}
+          user={user}
+          blockedUntil={blockedUntil}
+          onBlocked={(until) => setDeletion({ uid: user.uid, until })}
+        />
       )}
 
       {/* البطاقة الفرعية 3: وثائق وروابط المنصة القانونية */}
