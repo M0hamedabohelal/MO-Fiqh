@@ -77,3 +77,38 @@ test.describe('ع٨: السحب والمسودة', () => {
     await expect(noteBox(page)).toHaveValue('مسودة لم أحفظها', { timeout: 30_000 });
   });
 });
+
+test.describe('ع٩: زر الرجوع يغلق النافذة المفتوحة', () => {
+  test.beforeEach(async ({ context }) => {
+    await seed(context);
+    // مراقب المتصفح الأصلي مع الاحتفاظ بمثيلاته: requestClose() هو ما يطلقه زر الرجوع في أندرويد
+    await context.addInitScript(() => {
+      const scope = window as unknown as { CloseWatcher: new () => { requestClose(): void }; watchers: Array<{ requestClose(): void }> };
+      const Native = scope.CloseWatcher;
+      scope.watchers = [];
+      scope.CloseWatcher = class extends Native { constructor() { super(); scope.watchers.push(this); } };
+    });
+  });
+
+  const overlays: Array<[string, (page: Page) => Promise<void>, string | RegExp]> = [
+    ['البحث', (page) => page.getByRole('button', { name: 'بحث شامل' }).last().click(), 'البحث في المسائل'],
+    ['شجرة الفقه', (page) => page.getByRole('button', { name: 'شجرة الفقه', exact: true }).click(), /شجرة الفقه/],
+    ['المشاركة', (page) => page.getByRole('button', { name: 'مشاركة المسألة' }).click(), /المسألة الخامسة/],
+    ['الدخول', async (page) => {
+      await page.getByRole('button', { name: 'حفظ في المفضلة' }).click();
+      await page.locator('.guest-pop-btn').click();
+    }, /تسجيل الدخول/],
+  ];
+
+  for (const [name, open, dialogName] of overlays) {
+    test(`${name}: يُغلق ويبقى القارئ في مسألته`, async ({ page }) => {
+      await openLesson(page, 5);
+      await open(page);
+      const dialog = page.getByRole('dialog', { name: dialogName });
+      await expect(dialog).toBeVisible();
+      await page.evaluate(() => (window as unknown as { watchers: Array<{ requestClose(): void }> }).watchers.pop()?.requestClose());
+      await expect(dialog).toHaveCount(0, { timeout: 5_000 });
+      expect(page.url()).toMatch(/#\/lesson\/5$/);
+    });
+  }
+});

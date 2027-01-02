@@ -24,6 +24,7 @@ import { useUserLibrary }      from './hooks/useUserLibrary';
 import { useStopMarks }        from './hooks/useStopMarks';
 import { useLibrarySync }      from './hooks/useLibrarySync';
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
+import { useCloseWatcher }     from './hooks/useCloseWatcher';
 import { useOnlineStatus }     from './hooks/useOnlineStatus';
 import { useAppData }          from './hooks/useAppData';
 import { useAppVersion }       from './hooks/useAppVersion';
@@ -108,6 +109,8 @@ function App() {
   }, [user?.uid]);
   const [isSearchOpen, setIsSearchOpen]   = useState(false);
   const [isLoginOpen, setIsLoginOpen]     = useState(false);
+  useCloseWatcher(isSearchOpen, () => setIsSearchOpen(false));
+  useCloseWatcher(isLoginOpen, () => setIsLoginOpen(false));
   const [adminEditLessonId, setAdminEditLessonId] = useState<number | string | null>(null);
 
   const openAdminEditLesson = useCallback((lessonId: number | string) => {

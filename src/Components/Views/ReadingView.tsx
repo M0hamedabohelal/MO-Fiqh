@@ -33,6 +33,7 @@ import { StopRibbon } from './Reading/StopRibbon';
 import { useTextSelection } from './Reading/useTextSelection';
 import { useLessonPreheat } from './Reading/useLessonPreheat';
 import { useReadingSwipe } from '../../features/reading';
+import { useCloseWatcher } from '../../hooks/useCloseWatcher';
 
 // تقسيم المكوّنات الإضافية والتحميل المؤجل لتخفيف حزمة شاشة القراءة الأساسية
 const FloatingTOC = lazy(() => import('../UI/FloatingTOC'));
@@ -109,6 +110,7 @@ const ReadingView = () => {
 
   const [highlightNotice, setHighlightNotice] = useState<string | null>(null);
   const [isTOCOpen, setIsTOCOpen] = useState(false);
+  useCloseWatcher(isTOCOpen, () => setIsTOCOpen(false));
 
   const [isSmallScreen, setIsSmallScreen] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;

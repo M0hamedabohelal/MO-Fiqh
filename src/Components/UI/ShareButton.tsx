@@ -2,6 +2,7 @@ import { useState, useCallback } from 'react';
 import { FiDownload, FiCheck, FiLink, FiShare2 } from 'react-icons/fi';
 import { motion } from 'framer-motion';
 import { canonicalPathFor } from '../../hooks/useHashRoute';
+import { useCloseWatcher } from '../../hooks/useCloseWatcher';
 import { copyText } from '../../utils/clipboard';
 import { generateShareCanvas } from '../../utils/shareCardCanvas';
 import ShareModal from './ShareModal';
@@ -26,6 +27,7 @@ const ShareButton = ({ title, text, sheikhComment, isSmall, lessonId }: ShareBut
   const [failed, setFailed] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
   const [showShareModal, setShowShareModal] = useState(false);
+  useCloseWatcher(showShareModal, () => setShowShareModal(false));
 
   // الرابط النظيف للمسألة
   const getCleanUrl = useCallback((): string => {
