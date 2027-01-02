@@ -1,5 +1,5 @@
 // منطق بحث المسائل (بلا واجهة): التطبيع العربي، والأرقام، وترتيب الأسئلة الطبيعية.
-import Fuse from 'fuse.js';
+import Fuse from 'fuse.js/basic';
 import type { Lesson } from '../types';
 
 const ARABIC_INDIC_ZERO = 0x0660; // ٠
